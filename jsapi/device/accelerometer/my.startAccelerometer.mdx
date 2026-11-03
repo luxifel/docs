@@ -9,9 +9,9 @@ Use this API to start the accelerometer sensor. After calling this, you can use 
 
 | Property | Type | Required | Description |
 |----------|------|----------|-------------|
-| interval | String | No | Data reporting interval: `game` (20ms), `ui` (60ms), `normal` (200ms). Default: `normal` |
+| interval | String | No | Data reporting interval: `game` (~20ms), `ui` (~60ms), `normal` (~200ms). Default: `normal`. The `my.onAccelerometerChange` callback fires at this same frequency |
 | success | Function | No | Callback on success |
-| fail | Function | No | Callback on failure |
+| fail | Function | No | Callback on failure. Receives `error` (Number, error code) and `errorMessage` (String) |
 | complete | Function | No | Callback that always executes |
 
 ## Code Example

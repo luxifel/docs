@@ -5,14 +5,14 @@ description: Prepare contract information for agreement-based payment scenarios 
 
 `POST /v1/authorizations/prepare`
 
-Prepares the contract information for agreement-based payment scenarios. Returns an `authUrl` to pass to `my.call("signContract")` in the Mini Program.
+Prepares the contract information for agreement payment authorization, for subscription scenarios (for example monthly, quarterly or yearly charges). Returns an `authUrl` to pass as `signStr` to [`my.signContract`](/jsapi/open-capabilities/my.signContract) in the Mini Program.
 
 ## Request Parameters
 
 <ParamField body="referenceClientId" type="string" required>
-  Merchant identifier used to distinguish different businesses.
+  Distinguishes the merchant's different businesses. When the same merchant supports agreement payments for several businesses, each business can use a different `referenceClientId` for authorization.
 
-  **Max length**: 16 characters
+  **Max length**: 128 characters
 </ParamField>
 
 <ParamField body="scopes" type="string" required>
@@ -31,13 +31,15 @@ Prepares the contract information for agreement-based payment scenarios. Returns
     |-------|------|----------|-----|-------------|
     | contractTitle | String | M | 64 | Title displayed on the authorization page |
     | contractDesc | String | M | 2048 | Description shown to the user |
-    | agreedAmount | Amount | O | — | Single transaction amount limit |
+    | agreedAmount | Amount | O | — | Amount the user authorizes the merchant to charge per agreement payment, in the smallest currency unit (euro cents), e.g. `{"currency":"EUR","value":"1000"}` |
     | startTime | String | O | — | First deduction date (`yyyy-MM-dd` format) |
     | contractStatusNotifyUrl | String | O | — | Webhook URL for contract status updates |
     | paymentFrequency | String | O | — | Deduction frequency: `DAILY`, `WEEKLY`, `MONTHLY`, `QUARTERLY`, or `YEARLY` |
     | amountType | String | O | — | Amount type: `VARIABLE` or `FIXED` |
     | maxAmount | Amount | O | — | Maximum amount per transaction |
   </Expandable>
+
+  Example: `"{\"contractTitle\":\"agreement\",\"contractDesc\":\"agreement payment description.\",\"agreedAmount\":{\"currency\":\"EUR\",\"value\":\"1000\"},\"startTime\":\"2025-01-01\",\"contractStatusNotifyUrl\":\"https://merchant.example.com/contractStatusNotify\"}"`
 </ParamField>
 
 ## Response Parameters
@@ -47,20 +49,69 @@ Prepares the contract information for agreement-based payment scenarios. Returns
 </ResponseField>
 
 <ResponseField name="authUrl" type="string">
-  Authorization URL to pass to `my.call("signContract")` in the Mini Program.
+  Authorization URL to pass as `signStr` to [`my.signContract`](/jsapi/open-capabilities/my.signContract) in the Mini Program. Returned when `result.resultStatus` is `S`.
 
   **Max length**: 256 characters
 </ResponseField>
 
 ## Result Codes
 
-| resultStatus | resultCode | Description |
-|-------------|-----------|-------------|
-| `S` | `SUCCESS` | Contract prepared successfully |
-| `F` | `PARAM_ILLEGAL` | Invalid parameters |
-| `F` | `INVALID_AUTH_CLIENT` | Invalid client ID |
-| `F` | `INVALID_AUTH_CLIENT_STATUS` | Auth client status issue |
-| `F` | `INVALID_SCOPE` | Invalid scope value |
-| `F` | `AUTH_CLIENT_UNSUPPORT_SCOPE` | Client does not support requested scope |
-| `F` | `REDIRECT_URL_NOT_MATCH` | Redirect URL is not permitted |
-| `U` | `UNKNOWN_EXCEPTION` | API failure |
+| resultStatus | resultCode | Description | Further action |
+|-------------|-----------|-------------|----------------|
+| `S` | `SUCCESS` | Contract prepared successfully | Save the `authUrl`. While the authorization content is unchanged it can be reused |
+| `F` | `PARAM_ILLEGAL` | Invalid parameters | Return failure to the Mini Program and inform the user |
+| `F` | `INVALID_AUTH_CLIENT` | Invalid client ID | Return failure to the Mini Program and inform the user |
+| `F` | `INVALID_AUTH_CLIENT_STATUS` | Auth client status issue | Return failure to the Mini Program and inform the user |
+| `F` | `INVALID_SCOPE` | Invalid scope value | Return failure to the Mini Program and inform the user |
+| `F` | `AUTH_CLIENT_UNSUPPORT_SCOPE` | Client does not support requested scope | Return failure to the Mini Program and inform the user |
+| `F` | `REDIRECT_URL_NOT_MATCH` | Redirect URL is not permitted | Return failure to the Mini Program and inform the user |
+| `U` | `UNKNOWN_EXCEPTION` | API failure | Return failure to the Mini Program and inform the user |
+
+## Agreement Signing Flow
+
+<Steps>
+  <Step title="User starts signing">
+    The user opens the Mini Program and chooses to sign the agreement. The Mini Program asks the merchant backend for the authorization URL.
+  </Step>
+  <Step title="Reuse or prepare the authUrl">
+    If the backend already has an `authUrl` for this content, return it directly: the URL is not tied to a user and stays valid while the content is unchanged. Otherwise (or if the content changed) call `/v1/authorizations/prepare`, then save or update the `authUrl`.
+  </Step>
+  <Step title="Open the signing page">
+    The backend returns the `authUrl` to the Mini Program, which calls `my.signContract` with it as `signStr`. The Rebell app shows the agreement to the user.
+  </Step>
+  <Step title="User confirms">
+    After the user confirms, the Rebell app returns an `authCode` to the Mini Program, which passes it to the merchant backend.
+  </Step>
+  <Step title="Exchange the authCode">
+    The backend calls [applyToken](/openapis/v1/authorizations/applyToken) to get the `accessToken` and stores it as the user's agreement payment contract, then returns the signing result to the Mini Program.
+  </Step>
+</Steps>
+
+<Warning>
+The agreement `authCode` is valid for only **10 minutes**. The merchant backend must call applyToken within that time.
+</Warning>
+
+## Sample
+
+### Request
+
+```json
+{
+  "referenceClientId": "305XST2CSG0N4P0xxxx",
+  "scopes": "AGREEMENT_PAY",
+  "extendInfo": "{\"contractTitle\":\"agreement\",\"contractDesc\":\"agreement payment description.\",\"agreedAmount\":{\"currency\":\"EUR\",\"value\":\"1000\"},\"startTime\":\"2025-01-01\",\"contractStatusNotifyUrl\":\"https://merchant.example.com/contractStatusNotify\"}"
+}
+```
+
+### Response
+
+```json
+{
+  "result": {
+    "resultCode": "SUCCESS",
+    "resultStatus": "S",
+    "resultMessage": "success"
+  },
+  "authUrl": "https://xxxxx.wallet.iq?authId=xxxxx"
+}
+```

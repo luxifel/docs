@@ -41,8 +41,8 @@ A signed Rebell API request follows this lifecycle:
     Sign the string using `SHA256withRSA` algorithm
   </Step>
 
-  <Step title="Base64URL Encode">
-    Encode the signature using Base64URL encoding
+  <Step title="base64UrlEncode">
+    Base64-encode the signature, then URL-encode it (`+`, `/`, `=` become `%2B`, `%2F`, `%3D`)
   </Step>
 
   <Step title="Add Signature Header">
@@ -113,7 +113,7 @@ const signingString = buildSigningString(
   {
     productCode: '51051000101000100040',
     paymentRequestId: 'order-123',
-    paymentAmount: { currency: 'EUR', value: 1250 }
+    paymentAmount: { currency: 'EUR', value: '1250' }
   }
 );
 ```
@@ -138,7 +138,7 @@ signing_string = build_signing_string(
     {
         'productCode': '51051000101000100040',
         'paymentRequestId': 'order-123',
-        'paymentAmount': {'currency': 'EUR', 'value': 1250}
+        'paymentAmount': {'currency': 'EUR', 'value': '1250'}
     }
 )
 ```
@@ -167,7 +167,7 @@ const crypto = require('crypto');
 function signRequest(privateKeyPem, signingString) {
   const signer = crypto.createSign('RSA-SHA256');
   signer.update(signingString, 'utf8');
-  return signer.sign(privateKeyPem, 'base64url');
+  return encodeURIComponent(signer.sign(privateKeyPem, 'base64'));
 }
 
 // Complete signing function
@@ -186,6 +186,7 @@ function createSignature(privateKeyPem, method, path, clientId, body) {
 
 ```python Python
 import base64
+from urllib.parse import quote, unquote
 from datetime import datetime, timezone
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
@@ -202,7 +203,7 @@ def sign_request(private_key_pem, signing_string):
         hashes.SHA256()
     )
 
-    return base64.urlsafe_b64encode(signature).decode()
+    return quote(base64.b64encode(signature).decode('utf-8'), safe='')
 
 def create_signature(private_key_pem, method, path, client_id, body):
     request_time = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
@@ -221,13 +222,14 @@ import java.security.Signature;
 import java.security.PrivateKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.net.URLEncoder;
 
 public String signRequest(PrivateKey privateKey, String signingString) throws Exception {
     Signature signature = Signature.getInstance("SHA256withRSA");
     signature.initSign(privateKey);
     signature.update(signingString.getBytes(StandardCharsets.UTF_8));
 
-    return Base64.getUrlEncoder().withoutPadding().encodeToString(signature.sign());
+    return URLEncoder.encode(Base64.getEncoder().encodeToString(signature.sign()), StandardCharsets.UTF_8);
 }
 ```
 
@@ -248,7 +250,7 @@ class RebellClient {
     this.clientId = clientId;
     this.privateKeyPem = privateKeyPem;
     this.keyVersion = keyVersion;
-    this.baseUrl = 'https://open-eu.rebell.app'; // Production
+    this.baseUrl = 'https://api.rebellapp.com'; // Production
   }
 
   buildSigningString(method, path, requestTime, body) {
@@ -259,7 +261,7 @@ class RebellClient {
   sign(signingString) {
     const signer = crypto.createSign('RSA-SHA256');
     signer.update(signingString, 'utf8');
-    return signer.sign(this.privateKeyPem, 'base64url');
+    return encodeURIComponent(signer.sign(this.privateKeyPem, 'base64'));
   }
 
   async request(method, path, body = null) {
@@ -314,13 +316,14 @@ const result = await client.retailPay({
   productCode: '51051000101000100040',
   paymentRequestId: 'order-123',
   paymentAuthCode: '281012020262467128',
-  paymentAmount: { currency: 'EUR', value: 1250 }
+  paymentAmount: { currency: 'EUR', value: '1250' }
 });
 ```
 
 ```python Python
 import json
 import base64
+from urllib.parse import quote, unquote
 import requests
 from datetime import datetime, timezone
 from cryptography.hazmat.primitives import hashes, serialization
@@ -334,7 +337,7 @@ class RebellClient:
             password=None
         )
         self.key_version = key_version
-        self.base_url = 'https://open-eu.rebell.app'  # Production
+        self.base_url = 'https://api.rebellapp.com'  # Production
 
     def _build_signing_string(self, method, path, request_time, body):
         body_string = json.dumps(body, separators=(',', ':')) if body else ''
@@ -346,7 +349,7 @@ class RebellClient:
             padding.PKCS1v15(),
             hashes.SHA256()
         )
-        return base64.urlsafe_b64encode(signature).decode().rstrip('=')
+        return quote(base64.b64encode(signature).decode('utf-8'), safe='')
 
     def request(self, method, path, body=None):
         request_time = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
@@ -396,7 +399,7 @@ result = client.retail_pay({
     'productCode': '51051000101000100040',
     'paymentRequestId': 'order-123',
     'paymentAuthCode': '281012020262467128',
-    'paymentAmount': {'currency': 'EUR', 'value': 1250}
+    'paymentAmount': {'currency': 'EUR', 'value': '1250'}
 })
 ```
 
@@ -479,7 +482,7 @@ class RebellClient {
     const signer = crypto.createSign('RSA-SHA256');
     signer.update(signingString, 'utf8');
     return {
-      signature: signer.sign(privateKey, 'base64url'),
+      signature: encodeURIComponent(signer.sign(privateKey, 'base64')),
       keyVersion: this.activeKeyVersion
     };
   }
@@ -540,8 +543,9 @@ function verifyWebhookSignature(req, rebellPublicKeys) {
 
   // 3. Reconstruct signing string
   const requestTime = req.headers['request-time'];
+  const clientId = req.headers['client-id'];
   const webhookPath = '/webhooks/rebell'; // Your webhook endpoint path
-  const signingString = `POST ${webhookPath}\n${requestTime}.${req.rawBody}`;
+  const signingString = `POST ${webhookPath}\n${clientId}.${requestTime}.${req.rawBody}`;
 
   // 4. Validate timestamp (10-minute window)
   const requestTimestamp = new Date(requestTime).getTime();
@@ -554,13 +558,14 @@ function verifyWebhookSignature(req, rebellPublicKeys) {
   const verifier = crypto.createVerify('RSA-SHA256');
   verifier.update(signingString, 'utf8');
 
-  const signatureBuffer = Buffer.from(signature, 'base64url');
+  const signatureBuffer = Buffer.from(decodeURIComponent(signature), 'base64');
   return verifier.verify(publicKey, signatureBuffer);
 }
 ```
 
 ```python Python
 import base64
+from urllib.parse import quote, unquote
 from datetime import datetime, timezone
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
@@ -568,7 +573,7 @@ from cryptography.hazmat.primitives.asymmetric import padding
 def verify_webhook_signature(request, rebell_public_keys):
     # 1. Parse signature header
     signature_header = request.headers.get('Signature')
-    parts = dict(part.split('=') for part in signature_header.split(', '))
+    parts = dict(part.split('=', 1) for part in signature_header.split(', '))
 
     algorithm = parts['algorithm']
     key_version = parts['keyVersion']
@@ -583,9 +588,10 @@ def verify_webhook_signature(request, rebell_public_keys):
 
     # 3. Reconstruct signing string
     request_time = request.headers.get('Request-Time')
+    client_id = request.headers.get('Client-Id')
     webhook_path = '/webhooks/rebell'
     raw_body = request.data.decode('utf-8')
-    signing_string = f"POST {webhook_path}\n{request_time}.{raw_body}"
+    signing_string = f"POST {webhook_path}\n{client_id}.{request_time}.{raw_body}"
 
     # 4. Validate timestamp (10-minute window)
     request_timestamp = datetime.fromisoformat(request_time.replace('Z', '+00:00'))
@@ -595,7 +601,7 @@ def verify_webhook_signature(request, rebell_public_keys):
 
     # 5. Verify signature
     try:
-        signature_bytes = base64.urlsafe_b64decode(signature + '==')
+        signature_bytes = base64.b64decode(unquote(signature))
         public_key.verify(
             signature_bytes,
             signing_string.encode('utf-8'),
@@ -618,14 +624,14 @@ def verify_webhook_signature(request, rebell_public_keys):
     - Wrong body serialization (extra spaces, different field order)
     - Incorrect header values
     - Using a retired `keyVersion`
-    - Base64 vs Base64URL encoding mismatch
+    - Signature not URL-encoded after Base64 encoding, or encoded with the RFC 4648 base64url alphabet instead
 
     **How to fix:**
     - Log the exact signing string before signing
     - Compare with what you expect byte-by-byte
     - Ensure JSON serialization is consistent (no pretty-printing)
     - Verify you're using `SHA256withRSA` algorithm
-    - Check that signature uses Base64URL encoding (not standard Base64)
+    - Check that the signature is encoded with base64UrlEncode (standard Base64, then URL-encode)
 
     ```javascript Debug Signing String
     // Log for debugging
@@ -738,7 +744,7 @@ def verify_webhook_signature(request, rebell_public_keys):
       });
 
       const response = await kms.send(command);
-      return Buffer.from(response.Signature).toString('base64url');
+      return encodeURIComponent(Buffer.from(response.Signature).toString('base64'));
     }
     ```
   </Tab>
@@ -754,7 +760,7 @@ def verify_webhook_signature(request, rebell_public_keys):
         signature_algorithm: 'pkcs1v15'
       });
 
-      return result.data.signature.replace('vault:v1:', '');
+      return encodeURIComponent(result.data.signature.replace('vault:v1:', ''));
     }
     ```
   </Tab>

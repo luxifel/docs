@@ -5,41 +5,58 @@ description: Create an order and obtain a payment link for app cashier payment.
 
 `POST /v1/payments/linkPayCreate`
 
-Creates an order for merchant app cashier payment and returns a payment link and platform-specific app links.
+Creates an order for merchant mobile-website or app cashier payment and returns a payment link. The API performs two steps: it creates the order and, if that succeeds, generates the payment link (plus platform-specific app links for the Rebell App Cashier).
 
 ## Request Parameters
 
 <ParamField body="productCode" type="string" required>
-  Fixed product identifier assigned per payment scenario (e.g., `51051000101000100054` or `51051000101000100086`).
+  Fixed product code provided by Rebell (the exact value is provided during the SIT stage):
+  - Mobile Website product, e.g. `51051000101000100054`
+  - Rebell App Cashier product, e.g. `51051000101000100086`
+
+  **Max length**: 32 characters
 </ParamField>
 
 <ParamField body="order" type="object" required>
-  Order details.
+  Merchant order details.
 
   <Expandable title="order fields">
     | Field | Type | Required | Max | Description |
     |-------|------|----------|-----|-------------|
-    | orderTitle | String | M | — | Order title |
-    | merchantTransId | String | M | 64 | Merchant transaction ID (idempotency key) |
-    | orderAmount | Amount | M | — | Order amount in EUR (smallest unit) |
-    | orderMemo | String | O | — | Order notes |
-    | latitude | String | M | — | Google Maps latitude |
-    | longitude | String | M | — | Google Maps longitude |
-    | transactionAddress | String | M | 512 | `city\|\|street\|\|postCode\|\|countryCode\|\|country` |
-    | merchant | Object | O | — | Merchant and store details |
+    | orderTitle | String | M | 256 | Order description, normally displayed in the transaction history (e.g. `Buy Iphone`) |
+    | merchantTransId | String | M | 64 | Merchant-side transaction ID. **Idempotency key** |
+    | orderAmount | Amount | M | — | Amount in the smallest currency unit (euro cents), e.g. `{"currency": "EUR", "value": "400"}` |
+    | orderMemo | String | O | 256 | Order memo / note |
+    | latitude | String | M | 32 | Latitude (e.g. `45.46354358273707`) |
+    | longitude | String | M | 32 | Longitude (e.g. `9.191480639624396`) |
+    | transactionAddress | String | M | 512 | `city\|\|street\|\|postCode\|\|countryShortName\|\|country` (ISO 3166-1 alpha-2), e.g. `Torino\|\|Corso Duca degli Abruzzi,24\|\|10129\|\|IT\|\|Italy` |
+    | merchant | Merchant | O | — | Merchant information |
+    | merchant.store.externalStoreId | String | M | 32 | Unique store ID in the merchant system (required when `merchant.store` is sent) |
+    | merchant.store.storeOperatorId | String | O | 64 | Store operator ID in the merchant system |
+    | merchant.store.storeTerminalId | String | O | 64 | Store terminal ID in the merchant system |
   </Expandable>
 </ParamField>
 
 <ParamField body="paymentNotifyUrl" type="string">
-  Merchant callback URL for payment result notifications.
+  Payment result notification URL. When the payment succeeds or the order is closed, Rebell notifies the result to this URL (see [notifyPayment](/openapis/v1/payments/notifyPayment)). Whether a notification is sent depends on the merchant's contract.
+
+  **Max length**: 1024 characters
 </ParamField>
 
 <ParamField body="paymentRedirectUrl" type="string">
-  URL to redirect the user to after successful payment.
+  Merchant-defined URL opened after a successful payment. The Rebell app opens it in the phone's default browser.
+
+  **Max length**: 1024 characters
 </ParamField>
 
 <ParamField body="extendInfo" type="string">
-  JSON-formatted extended data.
+  JSON-formatted extended data. Supported keys:
+  - `channelSource`: `MERCHANT_MP`, `MERCHANT_APP`, `MOBILE_H5`, `WEBSIT_H5`, `INSTORE`
+  - `miniAppId`
+
+  Example: `"{\"channelSource\":\"MOBILE_H5\",\"miniAppId\":\"12312312312\"}"`
+
+  **Max length**: 2048 characters
 </ParamField>
 
 ## Response Parameters
@@ -49,26 +66,37 @@ Creates an order for merchant app cashier payment and returns a payment link and
 </ResponseField>
 
 <ResponseField name="redirectUrl" type="string">
-  Payment page URL.
+  Payment page URL. Returned if the merchant has signed the Rebell App Cashier contract.
+
+  **Max length**: 1024 characters
 </ResponseField>
 
-<ResponseField name="merchantTransId" type="string">
+<ResponseField name="merchantTransId" type="string" required>
   Echo of the merchant-provided transaction identifier.
 </ResponseField>
 
 <ResponseField name="acquirementId" type="string">
-  Platform-generated unique order ID.
+  Rebell-generated unique ID of the payment order.
+
+  **Max length**: 64 characters
 </ResponseField>
 
 <ResponseField name="appLinks" type="object">
-  Platform-specific deep links.
+  App link information for the merchant SDK. Returned if the merchant has signed the Rebell App Cashier contract.
 
   <Expandable title="appLinks fields">
-    | Field | Description |
-    |-------|-------------|
-    | applicationId | App identifier |
-    | shortUrl | Short link URL |
-    | targetPath | Deep link path |
+    | Field | Type | Description |
+    |-------|------|-------------|
+    | android | LinkInfo | Returned if the merchant onboarded with its Android app information |
+    | ios | LinkInfo | Returned if the merchant onboarded with its iOS app information |
+
+    **LinkInfo**
+
+    | Field | Type | Required | Max | Description |
+    |-------|------|----------|-----|-------------|
+    | applicationId | String | M | 256 | Application identifier |
+    | shortUrl | String | M | 256 | Cashier short URL |
+    | targetPath | String | M | 256 | Target path |
   </Expandable>
 </ResponseField>
 
@@ -91,3 +119,72 @@ Creates an order for merchant app cashier payment and returns a payment link and
 | `F` | `MERCHANT_STATUS_ABNORMAL` | Merchant account issues |
 | `U` | `UNKNOWN_EXCEPTION` | Unknown error occurred |
 | `U` | `REQUEST_TRAFFIC_EXCEED_LIMIT` | Rate limit exceeded |
+
+## Sample
+
+### Request
+
+```json
+{
+  "productCode": "51051000101000100054",
+  "paymentNotifyUrl": "https://merchant.example.com/payment/result",
+  "paymentRedirectUrl": "https://merchant.example.com/order/result",
+  "extendInfo": "{\"channelSource\":\"MOBILE_H5\"}",
+  "order": {
+    "orderTitle": "taxi details",
+    "merchantTransId": "12312312312312312233",
+    "orderAmount": {
+      "currency": "EUR",
+      "value": "123450"
+    },
+    "orderMemo": "taxi details",
+    "latitude": "45.46354358273707",
+    "longitude": "9.191480639624396",
+    "transactionAddress": "Torino||Corso Duca degli Abruzzi,24||10129||IT||Italy",
+    "merchant": {
+      "store": {
+        "externalStoreId": "816620000000845077549"
+      }
+    }
+  }
+}
+```
+
+### Response
+
+<CodeGroup>
+```json Success
+{
+  "result": {
+    "resultStatus": "S",
+    "resultCode": "SUCCESS",
+    "resultMessage": "Create Success"
+  },
+  "redirectUrl": "https://<rebell-cashier-host>/...",
+  "merchantTransId": "12312312312312312233",
+  "appLinks": {
+    "android": {
+      "applicationId": "<android-application-id>",
+      "shortUrl": "https://<rebell-short-link-host>/s/7zqpbcsa",
+      "targetPath": "<android-target-path>"
+    },
+    "ios": {
+      "applicationId": "<ios-application-id>",
+      "shortUrl": "https://<rebell-short-link-host>/s/7zqpbcsa",
+      "targetPath": "<ios-target-path>"
+    }
+  },
+  "acquirementId": "20251124111212800100166473700277756"
+}
+```
+
+```json Failure
+{
+  "result": {
+    "resultCode": "PARAM_ILLEGAL",
+    "resultStatus": "F",
+    "resultMessage": "param illegal"
+  }
+}
+```
+</CodeGroup>

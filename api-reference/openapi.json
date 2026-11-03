@@ -3,7 +3,7 @@
   "info": {
     "title": "Rebell Payments API",
     "version": "0.2.0-draft",
-    "description": "\nOpenAPI derived from \"Rebell API Specifications – (Draft for estimate integration)\".\nThis spec covers authentication headers (RSA SHA256 signature), payment creation, inquiry, retail pay,\nand webhook notification payloads.\n\n---\n## Swagger UI local setup (dynamic headers)\nThis API requires `Request-Time` (RFC 3339) and an RSA-SHA256 `Signature` computed **at request time** over:\n\n```text\nMETHOD + \"\\n\" + HTTP_URI + \"\\n\" + Client-Id + \"\\n\" + Request-Time + \"\\n\" + BODY\n```\n\n**Recommended pattern (no cloud):**\n- Serve this spec with Swagger UI locally.\n- Use a `requestInterceptor` to set `Client-Id`, compute fresh `Request-Time`, and call a **local signer** (running on localhost) to produce the base64 signature.\n- Inject the resulting header: `Signature: algorithm=SHA256withRSA, keyVersion={keyVersion}, signature={base64}`.\n\nSee `x-swagger-ui-requestInterceptor` in this spec for a drop-in snippet and the minimal Node.js signer.\n\n\n### Note on Swagger UI layouts\nIf you see `No layout defined for \"StandaloneLayout\"`, either:\n- include `SwaggerUIStandalonePreset` in your HTML and set `layout: \"StandaloneLayout\"`, **or**\n- simply use `layout: \"BaseLayout\"` (this spec's embedded snippet uses BaseLayout for compatibility).\n"
+    "description": "\nOpenAPI derived from \"Rebell API Specifications – (Draft for estimate integration)\".\nThis spec covers authentication headers (RSA SHA256 signature), payment creation, inquiry, retail pay,\nand webhook notification payloads.\n\n---\n## Swagger UI local setup (dynamic headers)\nThis API requires `Request-Time` (RFC 3339) and an RSA-SHA256 `Signature` computed **at request time** over:\n\n```text\n<METHOD> <HTTP_URI>\n<Client-Id>.<Request-Time>.<BODY>\n```\n\nThe signature is encoded with base64UrlEncode (standard Base64, then URL-encoded).\n\n**Recommended pattern (no cloud):**\n- Serve this spec with Swagger UI locally.\n- Use a `requestInterceptor` to set `Client-Id`, compute fresh `Request-Time`, and call a **local signer** (running on localhost) to produce the base64UrlEncode-d signature.\n- Inject the resulting header: `Signature: algorithm=SHA256withRSA, keyVersion={keyVersion}, signature={base64UrlEncode(signature)}`.\n\nSee `x-swagger-ui-requestInterceptor` in this spec for a drop-in snippet and the minimal Node.js signer.\n\n\n### Note on Swagger UI layouts\nIf you see `No layout defined for \"StandaloneLayout\"`, either:\n- include `SwaggerUIStandalonePreset` in your HTML and set `layout: \"StandaloneLayout\"`, **or**\n- simply use `layout: \"BaseLayout\"` (this spec's embedded snippet uses BaseLayout for compatibility).\n"
   },
   "servers": [
     {
@@ -35,13 +35,14 @@
     }
   ],
   "paths": {
-    "/v1/payments/createQROrder": {
+    "/v1/payments/createQrOrder": {
       "post": {
         "tags": [
           "Payments"
         ],
         "summary": "Initiate Online Payment with QR Code (Merchant Presented QR)",
-        "operationId": "createQROrder",
+        "description": "Creates an order for the Merchant Presented Dynamic QR (C Scan B) scenario and returns a QR code payload to render. `order.merchantTransId` is the idempotency key. See [createQrOrder](/openapis/v1/payments/createQrOrder) for all result codes.",
+        "operationId": "createQrOrder",
         "security": [
           {
             "RebellSignature": [],
@@ -54,7 +55,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateQROrderRequest"
+                "$ref": "#/components/schemas/CreateQrOrderRequest"
               },
               "examples": {
                 "example": {
@@ -62,14 +63,13 @@
                     "bizType": "ORDER_CODE",
                     "productCode": "51051000101000100048",
                     "codeType": "CGCP",
-                    "paymentRequestId": "20220914595540652867492",
-                    "paymentAmount": {
-                      "currency": "EUR",
-                      "value": 1000
-                    },
                     "order": {
-                      "orderDescription": "Latte x2",
-                      "orderMemo": "No sugar",
+                      "orderTitle": "Latte x2",
+                      "merchantTransId": "order-20240321-001",
+                      "orderAmount": {
+                        "currency": "EUR",
+                        "value": "1000"
+                      },
                       "latitude": "45.0703",
                       "longitude": "7.6869",
                       "transactionAddress": "Torino||Corso Duca degli Abruzzi,24||10129||IT||Italy",
@@ -80,7 +80,7 @@
                       }
                     },
                     "paymentNotifyUrl": "https://merchant.example.com/rebell/webhook",
-                    "extendInfo": "{\"key\":\"value\"}"
+                    "extendInfo": "{\"channelSource\":\"MERCHANT_MP\"}"
                   }
                 }
               }
@@ -93,7 +93,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CreateQROrderResponse"
+                  "$ref": "#/components/schemas/CreateQrOrderResponse"
+                },
+                "examples": {
+                  "example": {
+                    "value": {
+                      "result": {
+                        "resultCode": "SUCCESS",
+                        "resultStatus": "S",
+                        "resultMessage": "Success"
+                      },
+                      "merchantTransId": "order-20240321-001",
+                      "acquirementId": "20221124111212800100166473700277756",
+                      "qrCode": "212800101673707756"
+                    }
+                  }
                 }
               }
             }
@@ -113,17 +127,17 @@
           {
             "lang": "cURL",
             "label": "cURL",
-            "source": "curl -X POST https://api.rebellapp.com/v1/payments/createQROrder \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Client-Id: YOUR_CLIENT_ID\" \\\n  -H \"Request-Time: 2024-01-10T12:00:00Z\" \\\n  -H \"Signature: algorithm=SHA256withRSA, keyVersion=1, signature=BASE64_SIGNATURE\" \\\n  -d '{\n    \"bizType\": \"ORDER_CODE\",\n    \"productCode\": \"51051000101000100048\",\n    \"codeType\": \"CGCP\",\n    \"paymentRequestId\": \"REQ_abc_123\",\n    \"paymentAmount\": {\n      \"currency\": \"EUR\",\n      \"value\": 1000\n    },\n    \"order\": {\n      \"orderDescription\": \"Latte x2\"\n    },\n    \"paymentNotifyUrl\": \"https://merchant.example.com/webhook\"\n  }'"
+            "source": "curl -X POST https://api.rebellapp.com/v1/payments/createQrOrder \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Client-Id: YOUR_CLIENT_ID\" \\\n  -H \"Request-Time: 2024-01-10T12:00:00Z\" \\\n  -H \"Signature: algorithm=SHA256withRSA, keyVersion=1, signature=URL_ENCODED_BASE64_SIGNATURE\" \\\n  -d '{\n  \"bizType\": \"ORDER_CODE\",\n  \"productCode\": \"51051000101000100048\",\n  \"codeType\": \"CGCP\",\n  \"order\": {\n    \"orderTitle\": \"Latte x2\",\n    \"merchantTransId\": \"order-20240321-001\",\n    \"orderAmount\": {\n      \"currency\": \"EUR\",\n      \"value\": \"1000\"\n    },\n    \"latitude\": \"45.0703\",\n    \"longitude\": \"7.6869\",\n    \"transactionAddress\": \"Torino||Corso Duca degli Abruzzi,24||10129||IT||Italy\",\n    \"merchant\": {\n      \"store\": {\n        \"externalStoreId\": \"STORE_001\"\n      }\n    }\n  },\n  \"paymentNotifyUrl\": \"https://merchant.example.com/rebell/webhook\",\n  \"extendInfo\": \"{\\\"channelSource\\\":\\\"MERCHANT_MP\\\"}\"\n}'"
           },
           {
             "lang": "JavaScript",
             "label": "Node.js",
-            "source": "const response = await fetch('https://api.rebellapp.com/v1/payments/createQROrder', {\n  method: 'POST',\n  headers: {\n    'Content-Type': 'application/json',\n    'Client-Id': 'YOUR_CLIENT_ID',\n    'Request-Time': new Date().toISOString(),\n    'Signature': 'algorithm=SHA256withRSA, keyVersion=1, signature=BASE64_SIGNATURE'\n  },\n  body: JSON.stringify({\n    bizType: 'ORDER_CODE',\n    productCode: '51051000101000100048',\n    codeType: 'CGCP',\n    paymentRequestId: 'REQ_abc_123',\n    paymentAmount: { currency: 'EUR', value: 1000 },\n    order: { orderDescription: 'Latte x2' },\n    paymentNotifyUrl: 'https://merchant.example.com/webhook'\n  })\n});\n\nconst data = await response.json();\nconsole.log(data.qrCode); // Display QR code to customer"
+            "source": "// Sign the exact body string you send (see Authentication)\nconst body = JSON.stringify({\n    \"bizType\": \"ORDER_CODE\",\n    \"productCode\": \"51051000101000100048\",\n    \"codeType\": \"CGCP\",\n    \"order\": {\n      \"orderTitle\": \"Latte x2\",\n      \"merchantTransId\": \"order-20240321-001\",\n      \"orderAmount\": {\n        \"currency\": \"EUR\",\n        \"value\": \"1000\"\n      },\n      \"latitude\": \"45.0703\",\n      \"longitude\": \"7.6869\",\n      \"transactionAddress\": \"Torino||Corso Duca degli Abruzzi,24||10129||IT||Italy\",\n      \"merchant\": {\n        \"store\": {\n          \"externalStoreId\": \"STORE_001\"\n        }\n      }\n    },\n    \"paymentNotifyUrl\": \"https://merchant.example.com/rebell/webhook\",\n    \"extendInfo\": \"{\\\"channelSource\\\":\\\"MERCHANT_MP\\\"}\"\n  });\n\nconst response = await fetch('https://api.rebellapp.com/v1/payments/createQrOrder', {\n  method: 'POST',\n  headers: {\n    'Content-Type': 'application/json',\n    'Client-Id': 'YOUR_CLIENT_ID',\n    'Request-Time': new Date().toISOString(),\n    'Signature': 'algorithm=SHA256withRSA, keyVersion=1, signature=URL_ENCODED_BASE64_SIGNATURE'\n  },\n  body\n});\n\nconst data = await response.json();\nconsole.log(data.qrCode); // Render as a QR code for the customer"
           },
           {
             "lang": "Python",
             "label": "Python",
-            "source": "import requests\n\nresponse = requests.post(\n    'https://api.rebellapp.com/v1/payments/createQROrder',\n    headers={\n        'Content-Type': 'application/json',\n        'Client-Id': 'YOUR_CLIENT_ID',\n        'Request-Time': '2024-01-10T12:00:00Z',\n        'Signature': 'algorithm=SHA256withRSA, keyVersion=1, signature=BASE64_SIGNATURE'\n    },\n    json={\n        'bizType': 'ORDER_CODE',\n        'productCode': '51051000101000100048',\n        'codeType': 'CGCP',\n        'paymentRequestId': 'REQ_abc_123',\n        'paymentAmount': {'currency': 'EUR', 'value': 1000},\n        'order': {'orderDescription': 'Latte x2'},\n        'paymentNotifyUrl': 'https://merchant.example.com/webhook'\n    }\n)\n\ndata = response.json()\nprint(data['qrCode'])  # Display QR code to customer"
+            "source": "import json\nimport requests\n\nbody = json.dumps({\n    \"bizType\": \"ORDER_CODE\",\n    \"productCode\": \"51051000101000100048\",\n    \"codeType\": \"CGCP\",\n    \"order\": {\n        \"orderTitle\": \"Latte x2\",\n        \"merchantTransId\": \"order-20240321-001\",\n        \"orderAmount\": {\n            \"currency\": \"EUR\",\n            \"value\": \"1000\"\n        },\n        \"latitude\": \"45.0703\",\n        \"longitude\": \"7.6869\",\n        \"transactionAddress\": \"Torino||Corso Duca degli Abruzzi,24||10129||IT||Italy\",\n        \"merchant\": {\n            \"store\": {\n                \"externalStoreId\": \"STORE_001\"\n            }\n        }\n    },\n    \"paymentNotifyUrl\": \"https://merchant.example.com/rebell/webhook\",\n    \"extendInfo\": \"{\\\"channelSource\\\":\\\"MERCHANT_MP\\\"}\"\n}, separators=(',', ':'))  # sign exactly this string\n\nresponse = requests.post(\n    'https://api.rebellapp.com/v1/payments/createQrOrder',\n    headers={\n        'Content-Type': 'application/json',\n        'Client-Id': 'YOUR_CLIENT_ID',\n        'Request-Time': '2024-01-10T12:00:00Z',\n        'Signature': 'algorithm=SHA256withRSA, keyVersion=1, signature=URL_ENCODED_BASE64_SIGNATURE'\n    },\n    data=body\n)\n\ndata = response.json()\nprint(data['qrCode'])  # Render as a QR code for the customer"
           }
         ]
       }
@@ -134,6 +148,7 @@
           "Payments"
         ],
         "summary": "Get Payment Information (Polling)",
+        "description": "Queries the payment result. Poll every 5 seconds for up to 1 minute. When `resultCode` is `ORDER_NOT_EXIST` the payment was not accepted and can be treated as failed. See [inquiryPayment](/openapis/v1/payments/inquiryPayment).",
         "operationId": "inquiryPayment",
         "security": [
           {
@@ -152,8 +167,7 @@
               "examples": {
                 "example": {
                   "value": {
-                    "paymentId": "20220914595540652867492",
-                    "paymentRequestId": "REQ_abc_123"
+                    "paymentRequestId": "REQ_abc_456"
                   }
                 }
               }
@@ -167,6 +181,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/InquiryResponse"
+                },
+                "examples": {
+                  "example": {
+                    "value": {
+                      "result": {
+                        "resultCode": "SUCCESS",
+                        "resultStatus": "S",
+                        "resultMessage": "success"
+                      },
+                      "paymentId": "20200101234567890133333",
+                      "paymentRequestId": "REQ_abc_456",
+                      "paymentTime": "2024-01-10T12:01:01Z",
+                      "paymentAmount": {
+                        "value": "2500",
+                        "currency": "EUR"
+                      },
+                      "paymentStatus": "SUCCESS"
+                    }
+                  }
                 }
               }
             }
@@ -186,17 +219,17 @@
           {
             "lang": "cURL",
             "label": "cURL",
-            "source": "curl -X POST https://api.rebellapp.com/v1/payments/inquiryPayment \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Client-Id: YOUR_CLIENT_ID\" \\\n  -H \"Request-Time: 2024-01-10T12:00:00Z\" \\\n  -H \"Signature: algorithm=SHA256withRSA, keyVersion=1, signature=BASE64_SIGNATURE\" \\\n  -d '{\n    \"paymentId\": \"20220914595540652867492\",\n    \"paymentRequestId\": \"REQ_abc_123\"\n  }'"
+            "source": "curl -X POST https://api.rebellapp.com/v1/payments/inquiryPayment \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Client-Id: YOUR_CLIENT_ID\" \\\n  -H \"Request-Time: 2024-01-10T12:00:00Z\" \\\n  -H \"Signature: algorithm=SHA256withRSA, keyVersion=1, signature=URL_ENCODED_BASE64_SIGNATURE\" \\\n  -d '{\n  \"paymentRequestId\": \"REQ_abc_456\"\n}'"
           },
           {
             "lang": "JavaScript",
             "label": "Node.js",
-            "source": "const response = await fetch('https://api.rebellapp.com/v1/payments/inquiryPayment', {\n  method: 'POST',\n  headers: {\n    'Content-Type': 'application/json',\n    'Client-Id': 'YOUR_CLIENT_ID',\n    'Request-Time': new Date().toISOString(),\n    'Signature': 'algorithm=SHA256withRSA, keyVersion=1, signature=BASE64_SIGNATURE'\n  },\n  body: JSON.stringify({\n    paymentId: '20220914595540652867492',\n    paymentRequestId: 'REQ_abc_123'\n  })\n});\n\nconst data = await response.json();\nconsole.log(data.paymentStatus); // SUCCESS, PROCESSING, or FAIL"
+            "source": "// Sign the exact body string you send (see Authentication)\nconst body = JSON.stringify({\n    \"paymentRequestId\": \"REQ_abc_456\"\n  });\n\nconst response = await fetch('https://api.rebellapp.com/v1/payments/inquiryPayment', {\n  method: 'POST',\n  headers: {\n    'Content-Type': 'application/json',\n    'Client-Id': 'YOUR_CLIENT_ID',\n    'Request-Time': new Date().toISOString(),\n    'Signature': 'algorithm=SHA256withRSA, keyVersion=1, signature=URL_ENCODED_BASE64_SIGNATURE'\n  },\n  body\n});\n\nconst data = await response.json();\nconsole.log(data.paymentStatus); // SUCCESS, FAIL, PROCESSING or AUTH_SUCCESS"
           },
           {
             "lang": "Python",
             "label": "Python",
-            "source": "import requests\n\nresponse = requests.post(\n    'https://api.rebellapp.com/v1/payments/inquiryPayment',\n    headers={\n        'Content-Type': 'application/json',\n        'Client-Id': 'YOUR_CLIENT_ID',\n        'Request-Time': '2024-01-10T12:00:00Z',\n        'Signature': 'algorithm=SHA256withRSA, keyVersion=1, signature=BASE64_SIGNATURE'\n    },\n    json={\n        'paymentId': '20220914595540652867492',\n        'paymentRequestId': 'REQ_abc_123'\n    }\n)\n\ndata = response.json()\nprint(data['paymentStatus'])  # SUCCESS, PROCESSING, or FAIL"
+            "source": "import json\nimport requests\n\nbody = json.dumps({\n    \"paymentRequestId\": \"REQ_abc_456\"\n}, separators=(',', ':'))  # sign exactly this string\n\nresponse = requests.post(\n    'https://api.rebellapp.com/v1/payments/inquiryPayment',\n    headers={\n        'Content-Type': 'application/json',\n        'Client-Id': 'YOUR_CLIENT_ID',\n        'Request-Time': '2024-01-10T12:00:00Z',\n        'Signature': 'algorithm=SHA256withRSA, keyVersion=1, signature=URL_ENCODED_BASE64_SIGNATURE'\n    },\n    data=body\n)\n\ndata = response.json()\nprint(data['paymentStatus'])  # SUCCESS, FAIL, PROCESSING or AUTH_SUCCESS"
           }
         ]
       }
@@ -207,6 +240,7 @@
           "Payments"
         ],
         "summary": "Initiate Retail Payment (Customer Wallet Presented QR/Barcode)",
+        "description": "The merchant scans the payment code shown in the user's Rebell app (B Scan C). `paymentRequestId` is the idempotency key. Pending results (`resultStatus` `U`, e.g. `PAYMENT_IN_PROCESS`, `NEED_RISK_CHALLENGE`) must be resolved with inquiryPayment or the notification. See [retailPay](/openapis/v1/payments/retailPay) for all result codes.",
         "operationId": "retailPay",
         "security": [
           {
@@ -230,13 +264,21 @@
                     "paymentAuthCode": "289123456789012345",
                     "paymentAmount": {
                       "currency": "EUR",
-                      "value": 2500
+                      "value": "2500"
                     },
                     "order": {
-                      "orderDescription": "In-store purchase"
+                      "orderDescription": "In-store purchase",
+                      "latitude": "45.0703",
+                      "longitude": "7.6869",
+                      "transactionAddress": "Torino||Corso Duca degli Abruzzi,24||10129||IT||Italy",
+                      "merchant": {
+                        "store": {
+                          "externalStoreId": "STORE_001"
+                        }
+                      }
                     },
                     "paymentNotifyUrl": "https://merchant.example.com/rebell/webhook",
-                    "extendInfo": "{\"promo\":\"WINTER\"}"
+                    "extendInfo": "{\"channelSource\":\"INSTORE\"}"
                   }
                 }
               }
@@ -250,6 +292,24 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RetailPayResponse"
+                },
+                "examples": {
+                  "example": {
+                    "value": {
+                      "result": {
+                        "resultCode": "SUCCESS",
+                        "resultStatus": "S",
+                        "resultMessage": "Success"
+                      },
+                      "paymentId": "20221124111212800100166473700277756",
+                      "paymentRequestId": "REQ_abc_456",
+                      "paymentTime": "2024-01-10T12:00:02Z",
+                      "paymentAmount": {
+                        "currency": "EUR",
+                        "value": "2500"
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -269,17 +329,17 @@
           {
             "lang": "cURL",
             "label": "cURL",
-            "source": "curl -X POST https://api.rebellapp.com/v1/payments/retailPay \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Client-Id: YOUR_CLIENT_ID\" \\\n  -H \"Request-Time: 2024-01-10T12:00:00Z\" \\\n  -H \"Signature: algorithm=SHA256withRSA, keyVersion=1, signature=BASE64_SIGNATURE\" \\\n  -d '{\n    \"productCode\": \"51051000101000100040\",\n    \"paymentRequestId\": \"REQ_abc_456\",\n    \"paymentAuthCode\": \"289123456789012345\",\n    \"paymentAmount\": {\n      \"currency\": \"EUR\",\n      \"value\": 2500\n    },\n    \"order\": {\n      \"orderDescription\": \"In-store purchase\"\n    },\n    \"paymentNotifyUrl\": \"https://merchant.example.com/webhook\"\n  }'"
+            "source": "curl -X POST https://api.rebellapp.com/v1/payments/retailPay \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Client-Id: YOUR_CLIENT_ID\" \\\n  -H \"Request-Time: 2024-01-10T12:00:00Z\" \\\n  -H \"Signature: algorithm=SHA256withRSA, keyVersion=1, signature=URL_ENCODED_BASE64_SIGNATURE\" \\\n  -d '{\n  \"productCode\": \"51051000101000100040\",\n  \"paymentRequestId\": \"REQ_abc_456\",\n  \"paymentAuthCode\": \"289123456789012345\",\n  \"paymentAmount\": {\n    \"currency\": \"EUR\",\n    \"value\": \"2500\"\n  },\n  \"order\": {\n    \"orderDescription\": \"In-store purchase\",\n    \"latitude\": \"45.0703\",\n    \"longitude\": \"7.6869\",\n    \"transactionAddress\": \"Torino||Corso Duca degli Abruzzi,24||10129||IT||Italy\",\n    \"merchant\": {\n      \"store\": {\n        \"externalStoreId\": \"STORE_001\"\n      }\n    }\n  },\n  \"paymentNotifyUrl\": \"https://merchant.example.com/rebell/webhook\",\n  \"extendInfo\": \"{\\\"channelSource\\\":\\\"INSTORE\\\"}\"\n}'"
           },
           {
             "lang": "JavaScript",
             "label": "Node.js",
-            "source": "const response = await fetch('https://api.rebellapp.com/v1/payments/retailPay', {\n  method: 'POST',\n  headers: {\n    'Content-Type': 'application/json',\n    'Client-Id': 'YOUR_CLIENT_ID',\n    'Request-Time': new Date().toISOString(),\n    'Signature': 'algorithm=SHA256withRSA, keyVersion=1, signature=BASE64_SIGNATURE'\n  },\n  body: JSON.stringify({\n    productCode: '51051000101000100040',\n    paymentRequestId: 'REQ_abc_456',\n    paymentAuthCode: '289123456789012345', // Scanned from customer's wallet\n    paymentAmount: { currency: 'EUR', value: 2500 },\n    order: { orderDescription: 'In-store purchase' },\n    paymentNotifyUrl: 'https://merchant.example.com/webhook'\n  })\n});\n\nconst data = await response.json();\nif (data.result.resultStatus === 'S') {\n  console.log('Payment successful:', data.paymentId);\n}"
+            "source": "// Sign the exact body string you send (see Authentication)\nconst body = JSON.stringify({\n    \"productCode\": \"51051000101000100040\",\n    \"paymentRequestId\": \"REQ_abc_456\",\n    \"paymentAuthCode\": \"289123456789012345\",\n    \"paymentAmount\": {\n      \"currency\": \"EUR\",\n      \"value\": \"2500\"\n    },\n    \"order\": {\n      \"orderDescription\": \"In-store purchase\",\n      \"latitude\": \"45.0703\",\n      \"longitude\": \"7.6869\",\n      \"transactionAddress\": \"Torino||Corso Duca degli Abruzzi,24||10129||IT||Italy\",\n      \"merchant\": {\n        \"store\": {\n          \"externalStoreId\": \"STORE_001\"\n        }\n      }\n    },\n    \"paymentNotifyUrl\": \"https://merchant.example.com/rebell/webhook\",\n    \"extendInfo\": \"{\\\"channelSource\\\":\\\"INSTORE\\\"}\"\n  });\n\nconst response = await fetch('https://api.rebellapp.com/v1/payments/retailPay', {\n  method: 'POST',\n  headers: {\n    'Content-Type': 'application/json',\n    'Client-Id': 'YOUR_CLIENT_ID',\n    'Request-Time': new Date().toISOString(),\n    'Signature': 'algorithm=SHA256withRSA, keyVersion=1, signature=URL_ENCODED_BASE64_SIGNATURE'\n  },\n  body\n});\n\nconst data = await response.json();\nif (data.result.resultStatus === 'S') {\n  console.log('Payment successful:', data.paymentId);\n} else if (data.result.resultStatus === 'U') {\n  // Pending: poll inquiryPayment every 5 s for up to 1 minute\n}"
           },
           {
             "lang": "Python",
             "label": "Python",
-            "source": "import requests\n\nresponse = requests.post(\n    'https://api.rebellapp.com/v1/payments/retailPay',\n    headers={\n        'Content-Type': 'application/json',\n        'Client-Id': 'YOUR_CLIENT_ID',\n        'Request-Time': '2024-01-10T12:00:00Z',\n        'Signature': 'algorithm=SHA256withRSA, keyVersion=1, signature=BASE64_SIGNATURE'\n    },\n    json={\n        'productCode': '51051000101000100040',\n        'paymentRequestId': 'REQ_abc_456',\n        'paymentAuthCode': '289123456789012345',  # Scanned from customer's wallet\n        'paymentAmount': {'currency': 'EUR', 'value': 2500},\n        'order': {'orderDescription': 'In-store purchase'},\n        'paymentNotifyUrl': 'https://merchant.example.com/webhook'\n    }\n)\n\ndata = response.json()\nif data['result']['resultStatus'] == 'S':\n    print('Payment successful:', data['paymentId'])"
+            "source": "import json\nimport requests\n\nbody = json.dumps({\n    \"productCode\": \"51051000101000100040\",\n    \"paymentRequestId\": \"REQ_abc_456\",\n    \"paymentAuthCode\": \"289123456789012345\",\n    \"paymentAmount\": {\n        \"currency\": \"EUR\",\n        \"value\": \"2500\"\n    },\n    \"order\": {\n        \"orderDescription\": \"In-store purchase\",\n        \"latitude\": \"45.0703\",\n        \"longitude\": \"7.6869\",\n        \"transactionAddress\": \"Torino||Corso Duca degli Abruzzi,24||10129||IT||Italy\",\n        \"merchant\": {\n            \"store\": {\n                \"externalStoreId\": \"STORE_001\"\n            }\n        }\n    },\n    \"paymentNotifyUrl\": \"https://merchant.example.com/rebell/webhook\",\n    \"extendInfo\": \"{\\\"channelSource\\\":\\\"INSTORE\\\"}\"\n}, separators=(',', ':'))  # sign exactly this string\n\nresponse = requests.post(\n    'https://api.rebellapp.com/v1/payments/retailPay',\n    headers={\n        'Content-Type': 'application/json',\n        'Client-Id': 'YOUR_CLIENT_ID',\n        'Request-Time': '2024-01-10T12:00:00Z',\n        'Signature': 'algorithm=SHA256withRSA, keyVersion=1, signature=URL_ENCODED_BASE64_SIGNATURE'\n    },\n    data=body\n)\n\ndata = response.json()\nif data['result']['resultStatus'] == 'S':\n    print('Payment successful:', data['paymentId'])\nelif data['result']['resultStatus'] == 'U':\n    pass  # Pending: poll inquiryPayment every 5 s for up to 1 minute"
           }
         ]
       }
@@ -290,8 +350,8 @@
           "Payments"
         ],
         "summary": "Create Link Pay Order (App-to-App or Browser Redirect)",
+        "description": "Creates an order for mobile-website or Rebell App Cashier payment and returns a payment link (`redirectUrl`) and app links. `order.merchantTransId` is the idempotency key. See [linkPayCreate](/openapis/v1/payments/linkPayCreate) for all result codes.",
         "operationId": "linkPayCreate",
-        "description": "Create a payment order that returns redirect URLs for app-to-app or browser-to-app payment flows. The user is redirected to the Rebell SuperApp to authorize the payment.",
         "security": [
           {
             "RebellSignature": [],
@@ -310,22 +370,25 @@
                 "example": {
                   "value": {
                     "productCode": "51051000101000100054",
-                    "paymentRequestId": "checkout-20240321-987",
-                    "paymentAmount": {
-                      "currency": "EUR",
-                      "value": 499
-                    },
                     "order": {
-                      "orderDescription": "Monthly subscription - Premium plan",
+                      "orderTitle": "Monthly subscription - Premium plan",
+                      "merchantTransId": "checkout-20240321-987",
+                      "orderAmount": {
+                        "currency": "EUR",
+                        "value": "499"
+                      },
+                      "latitude": "45.0703",
+                      "longitude": "7.6869",
+                      "transactionAddress": "Torino||Corso Duca degli Abruzzi,24||10129||IT||Italy",
                       "merchant": {
                         "store": {
-                          "externalStoreId": "STORE-77"
+                          "externalStoreId": "STORE_001"
                         }
                       }
                     },
-                    "settlementStrategy": {
-                      "settlementCurrency": "EUR"
-                    }
+                    "paymentNotifyUrl": "https://merchant.example.com/rebell/webhook",
+                    "paymentRedirectUrl": "https://merchant.example.com/order/result",
+                    "extendInfo": "{\"channelSource\":\"MOBILE_H5\"}"
                   }
                 }
               }
@@ -339,6 +402,32 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LinkPayCreateResponse"
+                },
+                "examples": {
+                  "example": {
+                    "value": {
+                      "result": {
+                        "resultStatus": "S",
+                        "resultCode": "SUCCESS",
+                        "resultMessage": "Create Success"
+                      },
+                      "merchantTransId": "checkout-20240321-987",
+                      "acquirementId": "20251124111212800100166473700277756",
+                      "redirectUrl": "https://<rebell-cashier-host>/...",
+                      "appLinks": {
+                        "android": {
+                          "applicationId": "<android-application-id>",
+                          "shortUrl": "https://<rebell-short-link-host>/s/abc123",
+                          "targetPath": "<android-target-path>"
+                        },
+                        "ios": {
+                          "applicationId": "<ios-application-id>",
+                          "shortUrl": "https://<rebell-short-link-host>/s/abc123",
+                          "targetPath": "<ios-target-path>"
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -358,17 +447,17 @@
           {
             "lang": "cURL",
             "label": "cURL",
-            "source": "curl -X POST https://api.rebellapp.com/v1/payments/linkPayCreate \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Client-Id: YOUR_CLIENT_ID\" \\\n  -H \"Request-Time: 2024-01-10T12:00:00Z\" \\\n  -H \"Signature: algorithm=SHA256withRSA, keyVersion=1, signature=BASE64_SIGNATURE\" \\\n  -d '{\n    \"productCode\": \"51051000101000100054\",\n    \"paymentRequestId\": \"checkout-20240321-987\",\n    \"paymentAmount\": {\n      \"currency\": \"EUR\",\n      \"value\": 499\n    },\n    \"order\": {\n      \"orderDescription\": \"Monthly subscription - Premium plan\"\n    },\n    \"settlementStrategy\": {\n      \"settlementCurrency\": \"EUR\"\n    }\n  }'"
+            "source": "curl -X POST https://api.rebellapp.com/v1/payments/linkPayCreate \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Client-Id: YOUR_CLIENT_ID\" \\\n  -H \"Request-Time: 2024-01-10T12:00:00Z\" \\\n  -H \"Signature: algorithm=SHA256withRSA, keyVersion=1, signature=URL_ENCODED_BASE64_SIGNATURE\" \\\n  -d '{\n  \"productCode\": \"51051000101000100054\",\n  \"order\": {\n    \"orderTitle\": \"Monthly subscription - Premium plan\",\n    \"merchantTransId\": \"checkout-20240321-987\",\n    \"orderAmount\": {\n      \"currency\": \"EUR\",\n      \"value\": \"499\"\n    },\n    \"latitude\": \"45.0703\",\n    \"longitude\": \"7.6869\",\n    \"transactionAddress\": \"Torino||Corso Duca degli Abruzzi,24||10129||IT||Italy\",\n    \"merchant\": {\n      \"store\": {\n        \"externalStoreId\": \"STORE_001\"\n      }\n    }\n  },\n  \"paymentNotifyUrl\": \"https://merchant.example.com/rebell/webhook\",\n  \"paymentRedirectUrl\": \"https://merchant.example.com/order/result\",\n  \"extendInfo\": \"{\\\"channelSource\\\":\\\"MOBILE_H5\\\"}\"\n}'"
           },
           {
             "lang": "JavaScript",
             "label": "Node.js",
-            "source": "const response = await fetch('https://api.rebellapp.com/v1/payments/linkPayCreate', {\n  method: 'POST',\n  headers: {\n    'Content-Type': 'application/json',\n    'Client-Id': 'YOUR_CLIENT_ID',\n    'Request-Time': new Date().toISOString(),\n    'Signature': 'algorithm=SHA256withRSA, keyVersion=1, signature=BASE64_SIGNATURE'\n  },\n  body: JSON.stringify({\n    productCode: '51051000101000100054',\n    paymentRequestId: `checkout-${orderId}-${Date.now()}`,\n    paymentAmount: { currency: 'EUR', value: 499 },\n    order: { orderDescription: 'Monthly subscription - Premium plan' },\n    settlementStrategy: { settlementCurrency: 'EUR' }\n  })\n});\n\nconst data = await response.json();\n// Redirect user to Rebell app\nwindow.location.href = data.appLinks.ios.shortUrl; // or android"
+            "source": "// Sign the exact body string you send (see Authentication)\nconst body = JSON.stringify({\n    \"productCode\": \"51051000101000100054\",\n    \"order\": {\n      \"orderTitle\": \"Monthly subscription - Premium plan\",\n      \"merchantTransId\": \"checkout-20240321-987\",\n      \"orderAmount\": {\n        \"currency\": \"EUR\",\n        \"value\": \"499\"\n      },\n      \"latitude\": \"45.0703\",\n      \"longitude\": \"7.6869\",\n      \"transactionAddress\": \"Torino||Corso Duca degli Abruzzi,24||10129||IT||Italy\",\n      \"merchant\": {\n        \"store\": {\n          \"externalStoreId\": \"STORE_001\"\n        }\n      }\n    },\n    \"paymentNotifyUrl\": \"https://merchant.example.com/rebell/webhook\",\n    \"paymentRedirectUrl\": \"https://merchant.example.com/order/result\",\n    \"extendInfo\": \"{\\\"channelSource\\\":\\\"MOBILE_H5\\\"}\"\n  });\n\nconst response = await fetch('https://api.rebellapp.com/v1/payments/linkPayCreate', {\n  method: 'POST',\n  headers: {\n    'Content-Type': 'application/json',\n    'Client-Id': 'YOUR_CLIENT_ID',\n    'Request-Time': new Date().toISOString(),\n    'Signature': 'algorithm=SHA256withRSA, keyVersion=1, signature=URL_ENCODED_BASE64_SIGNATURE'\n  },\n  body\n});\n\nconst data = await response.json();\n// Redirect the user to the Rebell app\nwindow.location.href = data.appLinks.ios.shortUrl; // or appLinks.android.shortUrl / redirectUrl"
           },
           {
             "lang": "Python",
             "label": "Python",
-            "source": "import requests\n\nresponse = requests.post(\n    'https://api.rebellapp.com/v1/payments/linkPayCreate',\n    headers={\n        'Content-Type': 'application/json',\n        'Client-Id': 'YOUR_CLIENT_ID',\n        'Request-Time': '2024-01-10T12:00:00Z',\n        'Signature': 'algorithm=SHA256withRSA, keyVersion=1, signature=BASE64_SIGNATURE'\n    },\n    json={\n        'productCode': '51051000101000100054',\n        'paymentRequestId': f'checkout-{order_id}-{int(time.time())}',\n        'paymentAmount': {'currency': 'EUR', 'value': 499},\n        'order': {'orderDescription': 'Monthly subscription - Premium plan'},\n        'settlementStrategy': {'settlementCurrency': 'EUR'}\n    }\n)\n\ndata = response.json()\n# Return redirect URLs to frontend\nredirect_url = data['redirectUrl']\napp_links = data['appLinks']"
+            "source": "import json\nimport requests\n\nbody = json.dumps({\n    \"productCode\": \"51051000101000100054\",\n    \"order\": {\n        \"orderTitle\": \"Monthly subscription - Premium plan\",\n        \"merchantTransId\": \"checkout-20240321-987\",\n        \"orderAmount\": {\n            \"currency\": \"EUR\",\n            \"value\": \"499\"\n        },\n        \"latitude\": \"45.0703\",\n        \"longitude\": \"7.6869\",\n        \"transactionAddress\": \"Torino||Corso Duca degli Abruzzi,24||10129||IT||Italy\",\n        \"merchant\": {\n            \"store\": {\n                \"externalStoreId\": \"STORE_001\"\n            }\n        }\n    },\n    \"paymentNotifyUrl\": \"https://merchant.example.com/rebell/webhook\",\n    \"paymentRedirectUrl\": \"https://merchant.example.com/order/result\",\n    \"extendInfo\": \"{\\\"channelSource\\\":\\\"MOBILE_H5\\\"}\"\n}, separators=(',', ':'))  # sign exactly this string\n\nresponse = requests.post(\n    'https://api.rebellapp.com/v1/payments/linkPayCreate',\n    headers={\n        'Content-Type': 'application/json',\n        'Client-Id': 'YOUR_CLIENT_ID',\n        'Request-Time': '2024-01-10T12:00:00Z',\n        'Signature': 'algorithm=SHA256withRSA, keyVersion=1, signature=URL_ENCODED_BASE64_SIGNATURE'\n    },\n    data=body\n)\n\ndata = response.json()\nredirect_url = data['redirectUrl']\napp_links = data['appLinks']"
           }
         ]
       }
@@ -379,13 +468,28 @@
           "Webhooks"
         ],
         "summary": "Payment notification (callback from Rebell to Merchant)",
-        "description": "Merchant-provided HTTPS endpoint that receives payment events. Events: `payment.succeeded`, `payment.failed`.",
+        "description": "Endpoint implemented by the merchant at the `paymentNotifyUrl` passed in the payment request ([notifyPayment](/openapis/v1/payments/notifyPayment)). Rebell sends the final payment result (`SUCCESS` or `FAIL`). Verify the signature, process idempotently by `paymentId`, and reply with `result.resultCode` = `SUCCESS`; any other result code makes Rebell retry.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/PaymentNotification"
+              },
+              "examples": {
+                "example": {
+                  "value": {
+                    "paymentId": "20221124111212800100166473700277756",
+                    "paymentRequestId": "REQ_abc_456",
+                    "paymentAmount": {
+                      "currency": "EUR",
+                      "value": "2500"
+                    },
+                    "paymentTime": "2024-01-10T12:00:02Z",
+                    "paymentCreateTime": "2024-01-10T12:00:00Z",
+                    "paymentStatus": "SUCCESS"
+                  }
+                }
               }
             }
           }
@@ -406,12 +510,12 @@
           {
             "lang": "JavaScript",
             "label": "Express.js Handler",
-            "source": "// Webhook endpoint to receive payment notifications\napp.post('/webhooks/rebell', express.json(), (req, res) => {\n  // 1. Verify the signature (see Authentication docs)\n  if (!verifySignature(req)) {\n    return res.status(401).json({ result: { resultStatus: 'F' } });\n  }\n\n  const { paymentId, paymentRequestId, paymentStatus, paymentAmount } = req.body;\n\n  // 2. Process the payment result\n  if (paymentStatus === 'SUCCESS') {\n    // Update order status, trigger fulfillment, etc.\n    updateOrderStatus(paymentRequestId, 'paid');\n  } else if (paymentStatus === 'FAIL') {\n    updateOrderStatus(paymentRequestId, 'failed');\n  }\n\n  // 3. Acknowledge receipt\n  res.json({ result: { resultStatus: 'S' } });\n});"
+            "source": "// Webhook endpoint to receive payment notifications\napp.post('/webhooks/rebell', express.json(), (req, res) => { // must also keep the raw body for signature verification\n  // 1. Verify the signature (see Authentication docs)\n  if (!verifySignature(req)) {\n    return res.status(401).json({ result: { resultStatus: 'F' } });\n  }\n\n  const { paymentId, paymentRequestId, paymentStatus, paymentAmount } = req.body;\n\n  // 2. Process the payment result\n  if (paymentStatus === 'SUCCESS') {\n    // Update order status, trigger fulfillment, etc.\n    updateOrderStatus(paymentRequestId, 'paid');\n  } else if (paymentStatus === 'FAIL') {\n    updateOrderStatus(paymentRequestId, 'failed');\n  }\n\n  // 3. Acknowledge receipt\n  res.json({ result: { resultCode: 'SUCCESS', resultStatus: 'S', resultMessage: 'success' } });\n});"
           },
           {
             "lang": "Python",
             "label": "Flask Handler",
-            "source": "from flask import Flask, request, jsonify\n\n@app.route('/webhooks/rebell', methods=['POST'])\ndef handle_payment_webhook():\n    # 1. Verify the signature (see Authentication docs)\n    if not verify_signature(request):\n        return jsonify({'result': {'resultStatus': 'F'}}), 401\n\n    data = request.json\n    payment_status = data['paymentStatus']\n    payment_request_id = data['paymentRequestId']\n\n    # 2. Process the payment result\n    if payment_status == 'SUCCESS':\n        update_order_status(payment_request_id, 'paid')\n    elif payment_status == 'FAIL':\n        update_order_status(payment_request_id, 'failed')\n\n    # 3. Acknowledge receipt\n    return jsonify({'result': {'resultStatus': 'S'}})"
+            "source": "from flask import Flask, request, jsonify\n\n@app.route('/webhooks/rebell', methods=['POST'])\ndef handle_payment_webhook():\n    # 1. Verify the signature (see Authentication docs)\n    if not verify_signature(request):\n        return jsonify({'result': {'resultStatus': 'F'}}), 401\n\n    data = request.json\n    payment_status = data['paymentStatus']\n    payment_request_id = data['paymentRequestId']\n\n    # 2. Process the payment result\n    if payment_status == 'SUCCESS':\n        update_order_status(payment_request_id, 'paid')\n    elif payment_status == 'FAIL':\n        update_order_status(payment_request_id, 'failed')\n\n    # 3. Acknowledge receipt\n    return jsonify({'result': {'resultCode': 'SUCCESS', 'resultStatus': 'S', 'resultMessage': 'success'}})"
           }
         ],
         "operationId": "paymentNotify"
@@ -424,7 +528,7 @@
         "type": "apiKey",
         "in": "header",
         "name": "Signature",
-        "description": "RSA SHA256 signature header. Example: `Signature: algorithm=SHA256withRSA, keyVersion=0, signature=BASE64...`"
+        "description": "RSA SHA256 signature header. Example: `Signature: algorithm=SHA256withRSA, keyVersion=1, signature=<base64UrlEncode(signature)>`"
       },
       "ClientId": {
         "type": "apiKey",
@@ -436,7 +540,7 @@
         "type": "apiKey",
         "in": "header",
         "name": "Request-Time",
-        "description": "RFC3339 timestamp (e.g., 2019-05-28T12:12:00+08:00)."
+        "description": "ISO 8601 / RFC 3339 timestamp, at least accurate to seconds (e.g. `2024-01-10T12:00:00Z`)."
       }
     },
     "schemas": {
@@ -445,6 +549,7 @@
         "properties": {
           "resultStatus": {
             "type": "string",
+            "description": "`S` success, `F` failed, `U` unknown, `A` accepted",
             "enum": [
               "S",
               "F",
@@ -453,10 +558,14 @@
             ]
           },
           "resultCode": {
-            "type": "string"
+            "type": "string",
+            "description": "Result code",
+            "maxLength": 64
           },
           "resultMessage": {
-            "type": "string"
+            "type": "string",
+            "description": "Result message",
+            "maxLength": 256
           }
         },
         "required": [
@@ -465,25 +574,43 @@
       },
       "Amount": {
         "type": "object",
+        "description": "Monetary amount. `value` is a string holding a positive integer in the smallest currency unit (euro cents).",
         "properties": {
           "currency": {
-            "type": "string"
+            "type": "string",
+            "description": "ISO 4217 currency code",
+            "maxLength": 3,
+            "example": "EUR"
           },
           "value": {
-            "type": "integer"
+            "type": "string",
+            "description": "Amount in minor units, e.g. `\"1250\"` = €12.50",
+            "maxLength": 16,
+            "example": "1250"
           }
         },
         "required": [
           "currency",
           "value"
-        ],
-        "description": "Amount in minor units (e.g., cents)."
+        ]
       },
       "Store": {
         "type": "object",
         "properties": {
           "externalStoreId": {
-            "type": "string"
+            "type": "string",
+            "description": "Unique store ID in the merchant system",
+            "maxLength": 32
+          },
+          "storeOperatorId": {
+            "type": "string",
+            "description": "Store operator ID in the merchant system",
+            "maxLength": 64
+          },
+          "storeTerminalId": {
+            "type": "string",
+            "description": "Store terminal ID in the merchant system",
+            "maxLength": 64
           }
         },
         "required": [
@@ -498,108 +625,180 @@
           }
         }
       },
-      "Order": {
+      "RetailPayOrder": {
         "type": "object",
         "properties": {
           "orderDescription": {
-            "type": "string"
+            "type": "string",
+            "description": "Order description, displayed in the transaction history",
+            "maxLength": 256
           },
           "orderMemo": {
-            "type": "string"
+            "type": "string",
+            "description": "Order memo",
+            "maxLength": 256
           },
           "latitude": {
-            "type": "string"
+            "type": "string",
+            "description": "Latitude of the transaction location",
+            "maxLength": 32
           },
           "longitude": {
-            "type": "string"
+            "type": "string",
+            "description": "Longitude of the transaction location",
+            "maxLength": 32
           },
           "transactionAddress": {
             "type": "string",
-            "description": "Merchant store address separated by '||'. Example: 'Torino||Corso Duca degli Abruzzi,24||10129||IT||Italy'"
+            "description": "Merchant transaction address: `city||street||postCode||countryShortName||country` (ISO 3166-1 alpha-2). Example: `Torino||Corso Duca degli Abruzzi,24||10129||IT||Italy`",
+            "maxLength": 512
           },
           "merchant": {
             "$ref": "#/components/schemas/Merchant"
           }
         },
         "required": [
-          "orderDescription"
+          "orderDescription",
+          "latitude",
+          "longitude",
+          "transactionAddress"
         ]
       },
-      "CreateQROrderRequest": {
+      "MerchantOrder": {
+        "type": "object",
+        "properties": {
+          "orderTitle": {
+            "type": "string",
+            "description": "Order description, displayed in the transaction history",
+            "maxLength": 256
+          },
+          "merchantTransId": {
+            "type": "string",
+            "description": "Merchant transaction ID. Idempotency key, unique per transaction",
+            "maxLength": 64
+          },
+          "orderAmount": {
+            "$ref": "#/components/schemas/Amount"
+          },
+          "orderMemo": {
+            "type": "string",
+            "description": "Order memo",
+            "maxLength": 256
+          },
+          "latitude": {
+            "type": "string",
+            "description": "Latitude of the transaction location",
+            "maxLength": 32
+          },
+          "longitude": {
+            "type": "string",
+            "description": "Longitude of the transaction location",
+            "maxLength": 32
+          },
+          "transactionAddress": {
+            "type": "string",
+            "description": "Merchant transaction address: `city||street||postCode||countryShortName||country` (ISO 3166-1 alpha-2). Example: `Torino||Corso Duca degli Abruzzi,24||10129||IT||Italy`",
+            "maxLength": 512
+          },
+          "merchant": {
+            "$ref": "#/components/schemas/Merchant"
+          }
+        },
+        "required": [
+          "orderTitle",
+          "merchantTransId",
+          "orderAmount",
+          "latitude",
+          "longitude",
+          "transactionAddress"
+        ]
+      },
+      "CreateQrOrderRequest": {
         "type": "object",
         "properties": {
           "bizType": {
             "type": "string",
+            "description": "QR business type. `ORDER_CODE` for Merchant Presented Dynamic QR",
             "enum": [
               "ORDER_CODE"
-            ]
+            ],
+            "maxLength": 16
           },
           "productCode": {
-            "type": "string"
+            "type": "string",
+            "description": "Fixed product code: `51051000101000100048` for C Scan B Dynamic (PC website payment uses a different code, e.g. `51051000101000100053`). Provided by Rebell during SIT",
+            "maxLength": 32
           },
           "codeType": {
             "type": "string",
+            "description": "QR code protocol. Only `CGCP` is supported",
             "enum": [
               "CGCP"
-            ]
-          },
-          "paymentRequestId": {
-            "type": "string"
-          },
-          "paymentAmount": {
-            "$ref": "#/components/schemas/Amount"
+            ],
+            "maxLength": 16
           },
           "order": {
-            "$ref": "#/components/schemas/Order"
+            "$ref": "#/components/schemas/MerchantOrder"
           },
           "paymentNotifyUrl": {
             "type": "string",
-            "format": "uri"
+            "description": "Payment result notification URL",
+            "format": "uri",
+            "maxLength": 1024
           },
           "extendInfo": {
             "type": "string",
-            "description": "JSON string e.g. {\"key\":\"value\"}"
+            "description": "JSON string. Keys: `channelSource` (`MERCHANT_MP`, `MERCHANT_APP`, `MOBILE_H5`, `WEBSIT_H5`, `INSTORE`), `miniAppId`, `miniAppName`, `miniAppLogo`",
+            "maxLength": 2048
           }
         },
         "required": [
           "bizType",
           "productCode",
-          "paymentRequestId",
-          "paymentAmount",
+          "codeType",
           "order"
         ]
       },
-      "CreateQROrderResponse": {
+      "CreateQrOrderResponse": {
         "type": "object",
         "properties": {
           "result": {
             "$ref": "#/components/schemas/Result"
           },
-          "paymentRequestId": {
-            "type": "string"
+          "merchantTransId": {
+            "type": "string",
+            "description": "Echo of the merchant transaction ID",
+            "maxLength": 64
           },
-          "paymentId": {
-            "type": "string"
+          "acquirementId": {
+            "type": "string",
+            "description": "Rebell-generated unique ID of the payment order",
+            "maxLength": 64
           },
           "qrCode": {
-            "type": "string"
+            "type": "string",
+            "description": "QR code payload to render (not an image)",
+            "maxLength": 64
           }
         },
         "required": [
-          "result"
+          "result",
+          "merchantTransId"
         ]
       },
       "InquiryRequest": {
         "type": "object",
-        "description": "Provide either paymentId or paymentRequestId (at least one required).",
+        "description": "Provide `paymentId` or `paymentRequestId` (at least one). If both are provided, `paymentId` takes priority.",
         "properties": {
           "paymentId": {
             "type": "string",
-            "description": "Wallet-generated payment ID."
+            "description": "Rebell-generated payment ID (`acquirementId` for QR Order / Link Pay)",
+            "maxLength": 64
           },
           "paymentRequestId": {
             "type": "string",
-            "description": "Merchant-provided idempotency key from the original payment request."
+            "description": "Merchant request ID (`merchantTransId` for QR Order / Link Pay)",
+            "maxLength": 64
           }
         }
       },
@@ -610,57 +809,74 @@
             "$ref": "#/components/schemas/Result"
           },
           "paymentId": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 64
           },
           "paymentRequestId": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 64
           },
           "paymentStatus": {
             "type": "string",
+            "description": "`SUCCESS`, `FAIL`, `PROCESSING` (not paid or not finished), `AUTH_SUCCESS` (pre-authorization completed, auth capture)",
             "enum": [
               "SUCCESS",
+              "FAIL",
               "PROCESSING",
-              "FAIL"
+              "AUTH_SUCCESS"
             ]
           },
           "paymentTime": {
             "type": "string",
+            "description": "Payment success time (ISO 8601)",
             "format": "date-time"
           },
           "paymentAmount": {
             "$ref": "#/components/schemas/Amount"
+          },
+          "extendInfo": {
+            "type": "string",
+            "description": "JSON string. Keys: `nickName`, `avatarUrl`"
           }
         },
         "required": [
-          "result",
-          "paymentStatus"
+          "result"
         ]
       },
       "RetailPayRequest": {
         "type": "object",
         "properties": {
           "productCode": {
-            "type": "string"
+            "type": "string",
+            "description": "Fixed product code for B Scan C: `51051000101000100040`",
+            "maxLength": 32
           },
           "paymentRequestId": {
-            "type": "string"
+            "type": "string",
+            "description": "Merchant-generated unique ID of the payment request. Idempotency key",
+            "maxLength": 64
           },
           "paymentAuthCode": {
             "type": "string",
-            "description": "User wallet QR/Barcode content"
+            "description": "Payment QR/barcode content scanned from the user's Rebell app. Single-use",
+            "maxLength": 128
           },
           "paymentAmount": {
             "$ref": "#/components/schemas/Amount"
           },
           "order": {
-            "$ref": "#/components/schemas/Order"
+            "$ref": "#/components/schemas/RetailPayOrder"
           },
           "paymentNotifyUrl": {
             "type": "string",
-            "format": "uri"
+            "description": "Payment result notification URL",
+            "format": "uri",
+            "maxLength": 1024
           },
           "extendInfo": {
-            "type": "string"
+            "type": "string",
+            "description": "JSON string. Keys: `channelSource` (`INSTORE`), `miniAppId`, `miniAppName`, `miniAppLogo`",
+            "maxLength": 2048
           }
         },
         "required": [
@@ -678,13 +894,17 @@
             "$ref": "#/components/schemas/Result"
           },
           "paymentRequestId": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 64
           },
           "paymentId": {
-            "type": "string"
+            "type": "string",
+            "description": "Rebell-generated payment ID",
+            "maxLength": 64
           },
           "paymentTime": {
             "type": "string",
+            "description": "Payment success time (ISO 8601)",
             "format": "date-time"
           },
           "paymentAmount": {
@@ -699,16 +919,18 @@
         "type": "object",
         "properties": {
           "paymentId": {
-            "type": "string"
+            "type": "string",
+            "description": "Rebell-generated payment ID"
           },
           "paymentRequestId": {
-            "type": "string"
+            "type": "string",
+            "description": "`paymentRequestId` (or `merchantTransId`) of the original request"
           },
           "paymentStatus": {
             "type": "string",
+            "description": "Final payment result",
             "enum": [
               "SUCCESS",
-              "PROCESSING",
               "FAIL"
             ]
           },
@@ -717,23 +939,25 @@
           },
           "paymentTime": {
             "type": "string",
+            "description": "Payment success time (ISO 8601)",
             "format": "date-time"
           },
-          "paymentCreatedTime": {
+          "paymentCreateTime": {
             "type": "string",
-            "description": "ISO 8601 creation time"
+            "description": "Payment creation time (ISO 8601)",
+            "format": "date-time"
           }
         },
         "required": [
           "paymentId",
           "paymentRequestId",
           "paymentStatus",
-          "paymentAmount",
-          "paymentTime"
+          "paymentAmount"
         ]
       },
       "WebhookAck": {
         "type": "object",
+        "description": "Return `result.resultCode` = `SUCCESS`. Any other result code makes Rebell retry the notification.",
         "properties": {
           "result": {
             "$ref": "#/components/schemas/Result"
@@ -741,7 +965,14 @@
         },
         "required": [
           "result"
-        ]
+        ],
+        "example": {
+          "result": {
+            "resultCode": "SUCCESS",
+            "resultStatus": "S",
+            "resultMessage": "success"
+          }
+        }
       },
       "ErrorResponse": {
         "type": "object",
@@ -754,86 +985,76 @@
           "result"
         ]
       },
-      "SettlementStrategy": {
-        "type": "object",
-        "properties": {
-          "settlementCurrency": {
-            "type": "string",
-            "description": "Settlement currency (e.g., EUR)"
-          }
-        }
-      },
       "LinkPayCreateRequest": {
         "type": "object",
         "properties": {
           "productCode": {
             "type": "string",
-            "description": "Payment product type assigned by Rebell"
-          },
-          "paymentRequestId": {
-            "type": "string",
-            "description": "Merchant-generated unique ID (idempotency key). Must be unique per transaction."
-          },
-          "paymentAmount": {
-            "$ref": "#/components/schemas/Amount"
+            "description": "Fixed product code: Mobile Website, e.g. `51051000101000100054`; Rebell App Cashier, e.g. `51051000101000100086`. Provided by Rebell during SIT",
+            "maxLength": 32
           },
           "order": {
-            "$ref": "#/components/schemas/Order"
+            "$ref": "#/components/schemas/MerchantOrder"
           },
           "paymentNotifyUrl": {
             "type": "string",
+            "description": "Payment result notification URL",
             "format": "uri",
-            "description": "Payment result notification URL."
+            "maxLength": 1024
           },
           "paymentRedirectUrl": {
             "type": "string",
+            "description": "URL opened in the default browser after a successful payment",
             "format": "uri",
-            "description": "Redirect URL after payment completion."
+            "maxLength": 1024
           },
-          "settlementStrategy": {
-            "$ref": "#/components/schemas/SettlementStrategy"
+          "extendInfo": {
+            "type": "string",
+            "description": "JSON string. Keys: `channelSource` (`MERCHANT_MP`, `MERCHANT_APP`, `MOBILE_H5`, `WEBSIT_H5`, `INSTORE`), `miniAppId`",
+            "maxLength": 2048
           }
         },
         "required": [
           "productCode",
-          "paymentRequestId",
-          "paymentAmount",
           "order"
         ]
       },
-      "AppLinkPlatform": {
+      "LinkInfo": {
         "type": "object",
         "properties": {
           "applicationId": {
             "type": "string",
-            "description": "Android application ID or iOS bundle ID"
-          },
-          "bundleId": {
-            "type": "string",
-            "description": "iOS bundle ID"
-          },
-          "targetPath": {
-            "type": "string",
-            "description": "Deep link path within the app"
+            "description": "Application identifier",
+            "maxLength": 256
           },
           "shortUrl": {
             "type": "string",
-            "format": "uri",
-            "description": "Short URL for the redirect"
+            "description": "Cashier short URL",
+            "maxLength": 256
+          },
+          "targetPath": {
+            "type": "string",
+            "description": "Target path",
+            "maxLength": 256
           }
-        }
+        },
+        "required": [
+          "applicationId",
+          "shortUrl",
+          "targetPath"
+        ]
       },
       "AppLinks": {
         "type": "object",
+        "description": "App link information for the merchant SDK. Returned if the merchant signed the Rebell App Cashier contract",
         "properties": {
           "android": {
-            "$ref": "#/components/schemas/AppLinkPlatform"
+            "$ref": "#/components/schemas/LinkInfo"
           },
           "ios": {
-            "$ref": "#/components/schemas/AppLinkPlatform"
+            "$ref": "#/components/schemas/LinkInfo"
           }
-        },
-        "description": "Platform-specific app link metadata"
+        }
       },
       "LinkPayCreateResponse": {
         "type": "object",
@@ -843,18 +1064,21 @@
           },
           "redirectUrl": {
             "type": "string",
-            "description": "Deep link to open Rebell SuperApp directly"
+            "description": "Payment URL. Returned if the merchant signed the Rebell App Cashier contract",
+            "maxLength": 1024
           },
           "appLinks": {
             "$ref": "#/components/schemas/AppLinks"
           },
           "acquirementId": {
             "type": "string",
-            "description": "Unique platform payment order ID, used for inquiry or reconciliation"
+            "description": "Rebell-generated unique ID of the payment order, used for inquiry and reconciliation",
+            "maxLength": 64
           },
           "merchantTransId": {
             "type": "string",
-            "description": "Echo of the merchant-provided transaction ID from the request"
+            "description": "Echo of the merchant transaction ID",
+            "maxLength": 64
           }
         },
         "required": [
@@ -864,5 +1088,5 @@
       }
     }
   },
-  "x-swagger-ui-requestInterceptor": "\n// public/index.html (inside SwaggerUIBundle config)\nconst CLIENT_ID = \"YOUR_CLIENT_ID\";\nconst KEY_VERSION = \"0\";\nasync function signLocally(toSign) {\n  const r = await fetch(\"/sign\", { method: \"POST\", headers: { \"content-type\": \"application/json\" }, body: JSON.stringify({ toSign }) });\n  const { signatureB64 } = await r.json();\n  return signatureB64;\n}\nconst ui = SwaggerUIBundle({\n  url: \"rebell-openapi.yaml\",\n  dom_id: \"#swagger-ui\",\n  requestInterceptor: async (req) => {\n    const requestTime = new Date().toISOString();\n    const bodyStr = req.body ? (typeof req.body === \"string\" ? req.body : JSON.stringify(req.body)) : \"\";\n    const path = new URL(req.url).pathname;\n    const toSign = [req.method.toUpperCase(), path, CLIENT_ID, requestTime, bodyStr].join(\"\\n\");\n    const signatureB64 = await signLocally(toSign);\n    req.headers[\"Client-Id\"] = CLIENT_ID;\n    req.headers[\"Request-Time\"] = requestTime;\n    req.headers[\"Signature\"] = `algorithm=SHA256withRSA, keyVersion=${KEY_VERSION}, signature=${signatureB64}`;\n    return req;\n  },\n  layout: \"BaseLayout\",\n});\n\n// signer.js (localhost helper)\nimport express from \"express\";\nimport crypto from \"crypto\";\nconst app = express();\napp.use(express.json());\nconst PRIVATE_KEY = process.env.REBELL_PRIVKEY_PEM;\napp.post(\"/sign\", (req, res) => {\n  const signer = crypto.createSign(\"RSA-SHA256\");\n  signer.update(req.body.toSign);\n  res.json({ signatureB64: signer.sign(PRIVATE_KEY, \"base64\") });\n});\napp.listen(3000);\n"
+  "x-swagger-ui-requestInterceptor": "\n// public/index.html (inside SwaggerUIBundle config)\nconst CLIENT_ID = \"YOUR_CLIENT_ID\";\nconst KEY_VERSION = \"1\";\nasync function signLocally(toSign) {\n  const r = await fetch(\"/sign\", { method: \"POST\", headers: { \"content-type\": \"application/json\" }, body: JSON.stringify({ toSign }) });\n  const { signatureB64 } = await r.json();\n  return signatureB64;\n}\nconst ui = SwaggerUIBundle({\n  url: \"rebell-openapi.yaml\",\n  dom_id: \"#swagger-ui\",\n  requestInterceptor: async (req) => {\n    const requestTime = new Date().toISOString();\n    const bodyStr = req.body ? (typeof req.body === \"string\" ? req.body : JSON.stringify(req.body)) : \"\";\n    const path = new URL(req.url).pathname;\n    const toSign = `${req.method.toUpperCase()} ${path}\n${CLIENT_ID}.${requestTime}.${bodyStr}`;\n    const signatureB64 = await signLocally(toSign);\n    req.headers[\"Client-Id\"] = CLIENT_ID;\n    req.headers[\"Request-Time\"] = requestTime;\n    req.headers[\"Signature\"] = `algorithm=SHA256withRSA, keyVersion=${KEY_VERSION}, signature=${signatureB64}`;\n    return req;\n  },\n  layout: \"BaseLayout\",\n});\n\n// signer.js (localhost helper)\nimport express from \"express\";\nimport crypto from \"crypto\";\nconst app = express();\napp.use(express.json());\nconst PRIVATE_KEY = process.env.REBELL_PRIVKEY_PEM;\napp.post(\"/sign\", (req, res) => {\n  const signer = crypto.createSign(\"RSA-SHA256\");\n  signer.update(req.body.toSign);\n  res.json({ signatureB64: encodeURIComponent(signer.sign(PRIVATE_KEY, \"base64\")) }); // base64UrlEncode\n});\napp.listen(3000);\n"
 }

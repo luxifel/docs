@@ -15,7 +15,22 @@ Use this API to listen for JavaScript errors that occur during Mini Program exec
 
 | Property | Type | Description |
 |----------|------|-------------|
-| error | String | The error message |
+The callback receives **two String arguments**:
+
+| Argument | Type | Description |
+|----------|------|-------------|
+| message | String | Error message without the stack trace |
+| stack | String | Error name, message and stack trace |
+
+Currently only JS errors are supported.
+
+## Return Value
+
+`my.onError(callback)` returns a listener object. Call its `remove()` method to stop listening.
+
+| Property | Type | Description |
+|----------|------|-------------|
+| remove | Function | Removes the registered error listener |
 
 ## Code Example
 
@@ -24,8 +39,8 @@ Use this API to listen for JavaScript errors that occur during Mini Program exec
 ```javascript
 App({
   onLaunch() {
-    my.onError((error) => {
-      console.error('JS Error:', error);
+    my.onError((message, stack) => {
+      console.error('JS Error:', message, stack);
     });
   }
 });
@@ -36,18 +51,19 @@ App({
 ```javascript
 App({
   onLaunch() {
-    my.onError((error) => {
+    my.onError((message, stack) => {
       // Log error to analytics service
-      this.logError(error);
+      this.logError(message, stack);
     });
   },
 
-  logError(error) {
+  logError(message, stack) {
     my.request({
       url: 'https://api.example.com/errors',
       method: 'POST',
       data: {
-        error: error,
+        message,
+        stack,
         timestamp: Date.now(),
         appId: my.getAppIdSync().appId
       }
@@ -61,8 +77,8 @@ App({
 ```javascript
 Page({
   onShow() {
-    my.onError((error) => {
-      console.warn('Error on page:', error);
+    my.onError((message) => {
+      console.warn('Error on page:', message);
 
       // Show user-friendly message
       my.showToast({
@@ -85,11 +101,12 @@ Page({
     ```javascript
     App({
       onLaunch() {
-        my.onError((error) => {
+        my.onError((message, stack) => {
           // Send to monitoring service
           this.sendToMonitoring({
             type: 'js_error',
-            message: error,
+            message,
+            stack,
             page: getCurrentPages().pop()?.route,
             time: new Date().toISOString()
           });
@@ -106,11 +123,11 @@ Page({
         my.getRunScene({
           success: ({ envVersion }) => {
             if (envVersion === 'develop') {
-              my.onError((error) => {
+              my.onError((message, stack) => {
                 // Show detailed error in development
                 my.alert({
                   title: 'Debug Error',
-                  content: error
+                  content: stack
                 });
               });
             }
@@ -125,9 +142,9 @@ Page({
     ```javascript
     App({
       onLaunch() {
-        my.onError((error) => {
+        my.onError((message) => {
           // Attempt to recover from known errors
-          if (error.includes('network')) {
+          if (message.includes('network')) {
             my.showToast({
               content: 'Network error. Retrying...',
               type: 'fail'

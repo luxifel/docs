@@ -16,7 +16,7 @@ Enables merchants to send SMS messages to users via their access tokens.
 </ParamField>
 
 <ParamField body="requestId" type="string" required>
-  Unique transaction ID for idempotency.
+  Unique ID of the request, used for idempotency: a request with the same `requestId` sends the message only once, and returns the stored result (the same `messageId`) if repeated.
 
   **Max length**: 128 characters
 </ParamField>
@@ -33,13 +33,13 @@ Enables merchants to send SMS messages to users via their access tokens.
   <Expandable title="ContentTemplate fields">
     | Field | Type | Required | Description |
     |-------|------|----------|-------------|
-    | templateParameters | Map\<String,String\> | O | Key-value pairs for variable substitution |
-    | language | String | O | Supported: `en-US`, `zh-CN`, `it-IT` |
+    | templateParameters | Map\<String,String\> | M | Key-value pairs: each key is a variable defined in the template, each value replaces it. For the `MINIAPP_NOTIFY` template, pass the SMS text in `customContent`. |
+    | language | String | M | Supported: `en-US`, `zh-CN`, `it-IT` |
   </Expandable>
 </ParamField>
 
 <ParamField body="authClientId" type="string">
-  Unique auth client ID.
+  Unique auth client ID. For Mini Programs, this is the Mini Program `appId`.
 
   **Max length**: 128 characters
 </ParamField>
@@ -68,14 +68,59 @@ Enables merchants to send SMS messages to users via their access tokens.
   **Max length**: 4096 characters
 </ResponseField>
 
+## Result Handling
+
+| resultStatus | Meaning |
+|--------------|---------|
+| `S` | The message was sent (`SUCCESS`) |
+| `A` | The request was accepted (`ACCEPT`) |
+| `U` | Unknown exception on the Rebell side (`UNKNOWN_EXCEPTION`); you may retry with the same `requestId` |
+| `F` | Sending failed; see the result code |
+
 ## Result Codes
 
-| resultStatus | resultCode | Description |
-|-------------|-----------|-------------|
-| `S` | `SUCCESS` | SMS sent successfully |
-| `F` | `INVALID_AUTH_CLIENT` | Invalid authentication client |
-| `F` | `USER_STATUS_ERROR` | Account locked or unregistered |
-| `F` | `VERIFY_REQUEST_ID_INVALID` | Malformed `requestId` |
-| `F` | `TEMPLATE_VARIABLE_NOT_COMPLETE` | Incomplete template variable replacement |
-| `F` | `GOTONE_UNIQ_ERROR` | Duplicate request detected |
-| `U` | `UNKNOWN_EXCEPTION` | Unknown error occurred |
+| resultStatus | resultCode | Description | Further action |
+|-------------|-----------|-------------|----------------|
+| `S` | `SUCCESS` | Message sent successfully | — |
+| `F` | `INVALID_AUTH_CLIENT` | The authentication client ID is invalid | `authClientId` is the Mini Program `appId`. Check that it is correct; if so, contact Rebell support |
+| `F` | `USER_STATUS_ERROR` | The user account status is wrong | The user account may be locked or unregistered |
+| `F` | `VERIFY_REQUEST_ID_INVALID` | The request ID is invalid | Check the `requestId` format and try again |
+| `F` | `TEMPLATE_VARIABLE_NOT_COMPLETE` | Template variables were not all replaced | Provide a value for every variable in the template |
+| `F` | `GOTONE_UNIQ_ERROR` | Idempotency validation error: duplicate request | — |
+| `U` | `UNKNOWN_EXCEPTION` | Unknown error occurred | Retry |
+
+## Sample
+
+### Request
+
+```json
+{
+  "accessToken": "2019112719074101000700000077771xxxx",
+  "authClientId": "202016726873874774774xxxx",
+  "requestId": "20191127190741010007013213123xxxx",
+  "templateCode": "MINIAPP_NOTIFY",
+  "templates": [
+    {
+      "templateParameters": {
+        "customContent": "string to send as SMS content"
+      },
+      "language": "en-US"
+    }
+  ],
+  "extendInfo": "This is additional information"
+}
+```
+
+### Response
+
+```json
+{
+  "messageId": "20201235900212xxxx",
+  "extendInfo": "This is additional information",
+  "result": {
+    "resultCode": "SUCCESS",
+    "resultStatus": "S",
+    "resultMessage": "success"
+  }
+}
+```

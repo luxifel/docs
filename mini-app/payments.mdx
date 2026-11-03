@@ -190,10 +190,10 @@ async function handlePayment(orderId) {
       method: 'POST'
     });
 
-    const { paymentReference, tradeNO } = response;
+    const { paymentReference, paymentUrl } = response;
 
     // Invoke payment UI
-    invokePaymentUI(tradeNO);
+    invokePaymentUI(paymentUrl);
 
   } catch (error) {
     my.hideLoading();
@@ -219,17 +219,25 @@ app.post('/orders/:orderId/pay', async (req, res) => {
   }
 
   // Create payment with Rebell
-  const paymentResponse = await rebellClient.post('/v1/payments/linkPayCreate', {
-    paymentRequestId: generateUniqueId(),
+  const paymentResponse = await rebellClient.post('/v1/payments/pay', {
+    productCode: '51051000101000000011', // Mini App direct pay
+    paymentRequestId: generateUniqueId(), // idempotency key
+    paymentAmount: {
+      value: order.amount.toString(), // smallest unit (cents)
+      currency: order.currency
+    },
     order: {
       orderDescription: order.description,
-      orderAmount: {
-        value: order.amount.toString(),
-        currency: order.currency
-      }
+      env: { terminalType: 'APP', osType: order.osType } // 'IOS' or 'ANDROID'
     },
-    paymentNotifyUrl: process.env.WEBHOOK_URL
+    paymentNotifyUrl: process.env.WEBHOOK_URL,
+    extendInfo: JSON.stringify({ channelSource: 'MERCHANT_MP' })
   });
+
+  // resultStatus 'A' (ACCEPT): continue with the cashier URL
+  if (paymentResponse.result.resultStatus !== 'A') {
+    return res.status(502).json({ error: paymentResponse.result.resultCode });
+  }
 
   // Store payment reference
   await updateOrder(orderId, {
@@ -237,9 +245,9 @@ app.post('/orders/:orderId/pay', async (req, res) => {
     paymentStatus: 'PENDING'
   });
 
-  // Return reference to Mini App
+  // Return the cashier URL to the Mini App
   res.json({
-    tradeNO: paymentResponse.paymentId,
+    paymentUrl: paymentResponse.redirectActionForm.redirectUrl,
     paymentReference: paymentResponse.paymentId
   });
 });
@@ -250,9 +258,9 @@ app.post('/orders/:orderId/pay', async (req, res) => {
 ### Step 2: Invoke Payment UI (JSAPI)
 
 ```javascript
-function invokePaymentUI(tradeNO) {
+function invokePaymentUI(paymentUrl) {
   my.tradePay({
-    tradeNO: tradeNO,
+    paymentUrl: paymentUrl,
     success: (res) => {
       my.hideLoading();
 
@@ -281,10 +289,12 @@ function invokePaymentUI(tradeNO) {
 
 | Code | Meaning | Action |
 |------|---------|--------|
-| `9000` | Payment appears successful | Poll backend for confirmation |
+| `9000` | Payment is successful | Confirm with backend (webhook or inquiry) |
+| `8000` | Trade is processing | Poll backend status |
+| `4000` | Payment failed | Check backend status |
 | `6001` | User cancelled | Allow retry |
-| `6002` | Network error | Retry or poll status |
-| `4000` | Order paid or closed | Check backend status |
+| `6002` | Network exception | Retry or poll status |
+| `6004` | Unknown result, may be successful | Poll backend before retrying |
 | Other | Unknown | Poll backend status |
 
 <Warning>
@@ -294,6 +304,9 @@ function invokePaymentUI(tradeNO) {
 ### Step 3: Handle Webhook (Backend)
 
 ```javascript
+// Acknowledge with result SUCCESS; any other resultCode makes Rebell retry
+const ACK = { result: { resultCode: 'SUCCESS', resultStatus: 'S', resultMessage: 'success' } };
+
 app.post('/webhooks/payment', async (req, res) => {
   // 1. Verify signature
   const isValid = verifyWebhookSignature(req.headers, req.body);
@@ -301,26 +314,25 @@ app.post('/webhooks/payment', async (req, res) => {
     return res.status(401).send('Invalid signature');
   }
 
-  // 2. Extract payment info
-  const { paymentId, paymentRequestId, result } = req.body;
+  // 2. Extract payment info (see /v1/payments/notifyPayment)
+  const { paymentId, paymentRequestId, paymentStatus } = req.body; // SUCCESS or FAIL
 
   // 3. Find and update order (idempotent)
   const order = await findOrderByPaymentId(paymentId);
   if (!order) {
     console.error('Order not found for payment:', paymentId);
-    return res.status(200).send('OK'); // Still acknowledge
+    return res.status(200).json(ACK); // Still acknowledge
   }
 
   // 4. Update only if not already final
   if (order.paymentStatus !== 'SUCCESS' && order.paymentStatus !== 'FAILED') {
     await updateOrder(order.id, {
-      paymentStatus: result.resultStatus === 'S' ? 'SUCCESS' : 'FAILED',
-      paymentResult: result
+      paymentStatus: paymentStatus === 'SUCCESS' ? 'SUCCESS' : 'FAILED'
     });
   }
 
   // 5. Acknowledge receipt
-  res.status(200).send('OK');
+  res.status(200).json(ACK);
 });
 ```
 
@@ -328,8 +340,9 @@ app.post('/webhooks/payment', async (req, res) => {
 
 ```javascript
 async function pollPaymentStatus() {
-  const maxAttempts = 10;
-  const intervalMs = 3000;
+  // Backend polls inquiryPayment every 5 s for up to 1 minute
+  const maxAttempts = 12;
+  const intervalMs = 5000;
 
   for (let i = 0; i < maxAttempts; i++) {
     try {
@@ -355,6 +368,71 @@ async function pollPaymentStatus() {
   showUnknownState();
 }
 ```
+
+## Mini App Payment Products
+
+Rebell offers three acquiring products for Mini Apps, all created with [`/v1/payments/pay`](/openapis/v1/payments/pay) and paid by the user through [`my.tradePay`](/jsapi/open-capabilities/my.tradePay).
+
+### Prerequisites
+
+- The merchant is onboarded with Rebell and has a **Merchant ID** and **Client ID**.
+- The merchant has signed the contract for the Mini App payment product it wants to use.
+- The merchant has created its Mini App on the Mini Program Platform. Configure the Merchant ID and Client ID in the Mini App's Global Configuration, separately for non-production and production.
+
+| Product | `productCode` | Use case |
+|---------|---------------|----------|
+| Direct Pay | `51051000101000000011` | Standard instant payment: funds are settled to the merchant immediately (or shortly, according to settlement rules) |
+| Auth Capture | `51051000101000000012` | Pre-authorization: funds are reserved, then captured or released later |
+| Agreement Pay | `51051000101000100031` | Auto-debit for subscriptions and recurring services after the user signs an agreement |
+
+<Tabs>
+  <Tab title="Direct Pay">
+    1. The merchant backend creates its order and calls `/v1/payments/pay` (`resultStatus` = `A`).
+    2. The Mini App calls `my.tradePay` with `redirectActionForm.redirectUrl` as `paymentUrl`; the Rebell app shows the cashier page.
+    3. The user confirms the payment. Rebell shows the result and returns to the Mini App.
+    4. Rebell calls [notifyPayment](/openapis/v1/payments/notifyPayment) on the merchant backend. To show the status, the Mini App asks the merchant backend, which can call [inquiryPayment](/openapis/v1/payments/inquiryPayment).
+  </Tab>
+  <Tab title="Auth Capture">
+    **Pre-authorization** reserves an amount on the user's Rebell funding method without debiting it. **Capture** debits all or part of the reserved amount to the merchant. **Void** releases all or part of the reserved amount back to the user. When the **pre-auth timeout** expires, the held funds are released automatically.
+
+    1. Call `/v1/payments/pay` with `productCode` `51051000101000000012` and `extendInfo.supportMultiConfirm` = `true` (optionally `captureValidStartTime` / `captureValidEndTime`).
+    2. The user completes the pre-authorization with `my.tradePay`. [inquiryPayment](/openapis/v1/payments/inquiryPayment) then returns `paymentStatus` = `AUTH_SUCCESS`.
+    3. When the business process is finished, call [capture](/openapis/v1/payments/capture) (full or multiple captures, `isLastCapture`) and/or [void](/openapis/v1/payments/void) (partial or full).
+
+    **Exception handling**
+
+    | Situation | Action |
+    |-----------|--------|
+    | `capture` times out | Call [inquiryCapture](/openapis/v1/payments/inquiryCapture) with the original `captureRequestId` |
+    | `void` times out | Call [inquiryVoid](/openapis/v1/payments/inquiryVoid) to query the void status |
+    | Access token invalid or expired | Call [applyToken](/openapis/v1/authorizations/applyToken) with `grantType` = `REFRESH_TOKEN` |
+  </Tab>
+  <Tab title="Agreement Pay">
+    **Signing the agreement**
+
+    1. The merchant backend calls [prepare](/openapis/v1/authorizations/prepare) (`scopes` = `AGREEMENT_PAY`) and saves the returned `authUrl` (reusable while the agreement content is unchanged).
+    2. The Mini App calls [`my.signContract`](/jsapi/open-capabilities/my.signContract) with `signStr` = `authUrl`. After the user signs, it receives an `authCode`.
+    3. Within 10 minutes, the merchant backend calls [applyToken](/openapis/v1/authorizations/applyToken) and stores the `accessToken` as the user's agreement contract.
+
+    **Charging**
+
+    - Call `/v1/payments/pay` with `productCode` `51051000101000100031`, `paymentAuthCode` = the agreement `accessToken`, and for subscriptions `serviceExpireTime` and `nextPaymentDate` on every request. Set `cashierNotifyUrl` to support manual payment.
+    - If the result is `ORDER_AMOUNT_EXCEED_CONTRACT_LIMIT` or `CONTRACT_DEFAULT_PAY_METHOD_INVALID`, Rebell reminds the user to pay manually. If the payment is still not completed after 48 hours (and not cancelled by the merchant), Rebell sends the cashier URL to [notifyCashierUrl](/openapis/v1/payments/notifyCashierUrl). The merchant can remind the user, and the Mini App calls `my.tradePay` with that URL.
+
+    **Cancellation**
+
+    - The user can cancel the agreement in the Rebell app; Rebell then calls [contractStatusNotify](/openapis/v1/authorizations/contractStatusNotify) (`contractStatus` = `INVALID`).
+    - The merchant can cancel with [cancelToken](/openapis/v1/authorizations/cancelToken).
+  </Tab>
+</Tabs>
+
+### Refunds and Cancellation
+
+| Operation | API | Notes |
+|-----------|-----|-------|
+| Cancel a payment | [`/v1/payments/cancel`](/openapis/v1/payments/cancel) | When the payment result is not returned for a long time, or the merchant decides not to accept the order. Returns the full amount. Not allowed after capture, void or refund |
+| Refund | [`/v1/payments/refundApply`](/openapis/v1/payments/refundApply) | Full or partial; multiple refunds allowed up to the payment amount. `S` means the request was accepted |
+| Refund result | [`/v1/payments/inquiryRefund`](/openapis/v1/payments/inquiryRefund), [`/v1/payments/notifyRefund`](/openapis/v1/payments/notifyRefund) | `refundStatus`: `PROCESSING`, `SUCCESS`, `FAIL` |
 
 ## User Authorization & Identity in Payment Flows
 
@@ -390,6 +468,8 @@ For payment-related flows, authorization may be required to:
 - Associate the payment with the correct user
 - Personalize the user experience
 - Fulfill regulatory or compliance requirements
+
+See [User Authorization](/mini-app/backend-authentication#user-authorization) for scopes, the authorization flow and platform rules.
 
 <Info>
 Mini Apps must always treat user identity information as **contextual**, not as a source of truth. The merchant backend remains responsible for validating and persisting user-related data.

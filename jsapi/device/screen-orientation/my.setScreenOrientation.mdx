@@ -11,7 +11,7 @@ Use this API to lock the screen to a specific orientation. This is useful for vi
 |----------|------|----------|-------------|
 | orientation | String | Yes | Indicates the orientation of the screen, `portrait` or `landscape`. |
 | success | Function | No | Callback on success |
-| fail | Function | No | Callback on failure |
+| fail | Function | No | Callback on failure. Receives `error` (Number, error code) and `errorMessage` (String) |
 | complete | Function | No | Callback that always executes |
 
 ## Success Callback Parameters

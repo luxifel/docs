@@ -10,9 +10,15 @@ Mini programs provide a comprehensive set of OpenAPIs enabling developers to int
 - **Current Version**: v1
 - **URL Format**: `https://{domainName}/v1/{endpoint}`
 
+The version is part of the request path, for example `https://{domainName}/v1/payments/pay`. An interface is uniquely identified by its RESTful path (`/{version}/{resource}/{action}`).
+
 <Note>
 Different API versions represent distinct interfaces. Ensure you use the correct version for your integration.
 </Note>
+
+<Info>
+`{domainName}` is the OpenAPI host assigned by Rebell for your environment. See [Authentication & Environments](/payment-integration/authentication-environments) for the sandbox and production hosts.
+</Info>
 
 ## Message Structure
 
@@ -26,14 +32,19 @@ All API requests follow this structure:
 | **Method** | POST (HTTPS) |
 | **Authentication** | SHA256withRSA digital signature required |
 
-### Required Headers
+### Request Headers
+
+Header field names are case-insensitive.
 
 <ParamField header="Signature" type="string" required>
-  Digital signature in format: `algorithm=SHA256withRSA, keyVersion=1, signature=****`
+  Digital signature in format: `algorithm=SHA256withRSA, keyVersion=1, signature=****`. Comma-separated `key=value` pairs:
+  - `algorithm`: the only valid value is `SHA256withRSA` (case-insensitive). The signing key must be at least 2048 bits.
+  - `keyVersion`: the version of the key used to generate or validate the signature. If omitted, the latest key version associated with the `Client-Id` is used.
+  - `signature`: the signature value of the request. See [Call an API via adding a signature](/openapis/message-transmission-security/call-api).
 </ParamField>
 
 <ParamField header="Client-Id" type="string" required>
-  Your assigned client identifier, used to identify your application and associated keys
+  Your assigned client identifier, used to identify your application and associated keys. In the Mini Program OAuth scenario (for example [applyToken](/openapis/v1/authorizations/applyToken)), the `Client-Id` is also the OAuth client ID configured for your Mini Program on the Mini Program Platform.
 </ParamField>
 
 <ParamField header="Request-Time" type="string" required>
@@ -43,6 +54,23 @@ All API requests follow this structure:
 <ParamField header="Content-Type" type="string">
   `application/json; charset=UTF-8`
 </ParamField>
+
+### Request Body
+
+The request body is JSON. Its fields depend on the API; see each API's reference page.
+
+### Response Headers
+
+Every response is signed by Rebell and carries the following headers (field names are case-insensitive):
+
+| Header | Required | Example |
+|--------|----------|---------|
+| `Signature` | Yes | `algorithm=SHA256withRSA, keyVersion=1, signature=****` |
+| `Client-Id` | Yes | `Client-Id: ****` |
+| `Response-Time` | Yes | ISO 8601, at least accurate to seconds |
+| `Content-Type` | No | `application/json; charset=UTF-8` |
+
+Validate the response `Signature` with the Rebell public key before processing the body.
 
 ### Response Structure
 
@@ -58,6 +86,8 @@ All responses include a standardized `result` object:
   // ... additional response fields
 }
 ```
+
+When `resultStatus` is `F`, `U` or `A`, `resultCode` is an error code and `resultMessage` an error message to use for error handling. See [Error Codes](/openapis/error-codes).
 
 <ResponseField name="result.resultStatus" type="string" required>
   Status indicator:
@@ -138,7 +168,7 @@ All responses include a standardized `result` object:
     Step-by-step signing guide
   </Card>
 
-  <Card title="Data Dictionary" icon="book" href="/openapis/data-dictionary">
+  <Card title="Data Dictionary" icon="book" href="/openapis/v1/data-dictionary">
     Common data types and models
   </Card>
 </CardGroup>

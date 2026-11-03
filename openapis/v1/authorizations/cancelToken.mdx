@@ -5,18 +5,27 @@ description: Cancel an access token at the wallet.
 
 `POST /v1/authorizations/cancelToken`
 
-Cancels an access token at the wallet, revoking the authorization.
+Cancels an access token at the wallet, revoking the authorization. After cancellation, the related `refreshToken` can no longer be used, even if it has not expired.
 
 ## Request Parameters
 
-<ParamField body="accessToken" type="string" required>
-  The access token to cancel. No special characters (`@`, `#`, `?`).
+<Note>
+Either `accessToken` or `contractId` must be provided (at least one is required).
+</Note>
+
+<ParamField body="accessToken" type="string">
+  The access token to cancel, obtained from [applyToken](/openapis/v1/authorizations/applyToken). No special characters (`@`, `#`, `?`).
 
   **Max length**: 128 characters
 </ParamField>
 
+<ParamField body="contractId" type="string">
+  The agreement contract ID to cancel (agreement scenarios). Required if `accessToken` is not provided.
+</ParamField>
+
 <ParamField body="extendInfo" type="string">
-  Extended information.
+  Extended information (JSON string). No special characters (`@`, `#`, `?`). Key:
+  - `customerBelongsTo`: the e-wallet the customer uses, corresponding to the `siteName` from [`my.getSiteInfo`](/jsapi/alipay-connect/my.getSiteInfo). **Mandatory in the Mini Program scenario.**
 
   **Max length**: 4096 characters
 </ParamField>
@@ -32,6 +41,11 @@ Cancels an access token at the wallet, revoking the authorization.
 
   **Max length**: 4096 characters
 </ResponseField>
+
+## Result Handling
+
+- `result.resultStatus` is `S`: the authorization is cancelled. The `accessToken` can no longer be used to access the user's resources, and the related `refreshToken` cannot be used to get a new access token.
+- `result.resultStatus` is `F` or `U`: cancellation failed. Guide the user to try again.
 
 ## Result Codes
 
@@ -50,3 +64,28 @@ Cancels an access token at the wallet, revoking the authorization.
 | `F` | `INVALID_AGENT_TOKEN` | Agent token is invalid |
 | `U` | `UNKNOWN_EXCEPTION` | Unknown error occurred |
 | `U` | `REQUEST_TRAFFIC_EXCEED_LIMIT` | Rate limit exceeded |
+
+## Sample
+
+When the user cancels the authorization from the Mini Program, the merchant server calls `/v1/authorizations/cancelToken` and the wallet returns the result.
+
+### Request
+
+```json
+{
+  "accessToken": "281010033AB2F588D14B43238637264FCA5Axxxx",
+  "extendInfo": "{\"customerBelongsTo\":\"siteNameExample\"}"
+}
+```
+
+### Response
+
+```json
+{
+  "result": {
+    "resultCode": "SUCCESS",
+    "resultStatus": "S",
+    "resultMessage": "success"
+  }
+}
+```

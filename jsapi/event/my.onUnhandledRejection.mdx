@@ -15,8 +15,16 @@ Use this API to listen for unhandled Promise rejections. The callback triggers w
 
 | Property | Type | Description |
 |----------|------|-------------|
-| reason | String | The rejection reason (typically an error object) |
+| reason | Error | The rejection reason (typically an Error object) |
 | promise | Promise | The rejected Promise instance |
+
+## Return Value
+
+`my.onUnhandledRejection(callback)` returns a listener object. Call its `remove()` method to stop listening.
+
+| Property | Type | Description |
+|----------|------|-------------|
+| remove | Function | Removes the registered unhandled rejection listener |
 
 ## Code Example
 

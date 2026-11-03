@@ -5,7 +5,11 @@ description: Webhook endpoint to receive payment result notifications from the w
 
 `POST /v1/payments/notifyPayment`
 
-A notification endpoint implemented by the merchant. The wallet notifies the merchant of payment results.
+A notification endpoint **implemented by the merchant** at the `paymentNotifyUrl` passed in the payment request. After the user finishes the payment, Rebell sends the payment result to this URL.
+
+<Info>
+Notifications are signed by Rebell; verify the signature before processing, and handle repeated notifications idempotently using `paymentId`. See [Webhooks](/payment-integration/webhooks) and [Idempotency](/openapis/idempotency).
+</Info>
 
 ## Request Parameters
 
@@ -14,7 +18,7 @@ A notification endpoint implemented by the merchant. The wallet notifies the mer
 </ParamField>
 
 <ParamField body="paymentRequestId" type="string" required>
-  Merchant-generated unique payment identifier.
+  Merchant-generated unique payment identifier: the `paymentRequestId` of the original payment request.
 </ParamField>
 
 <ParamField body="paymentStatus" type="string" required>
@@ -39,9 +43,43 @@ A notification endpoint implemented by the merchant. The wallet notifies the mer
   Standard result object with `resultCode`, `resultStatus`, `resultMessage`
 </ResponseField>
 
+Return `resultStatus` = `S` to confirm that you have received the notification.
+
 ## Result Codes
 
 | resultStatus | resultCode | Description |
 |-------------|-----------|-------------|
 | `S` | `SUCCESS` | Notification acknowledged |
 | `U` | `UNKNOWN_EXCEPTION` | Unknown error occurred |
+
+## Sample
+
+A user buys a 1,234.50 EUR item; after the user completes the payment on the cashier page, Rebell sends this notification.
+
+### Request
+
+```json
+{
+  "paymentId": "20221124111212800100166473700277756",
+  "paymentRequestId": "rrIX-vONE-HiNM-QLMJ-emWN-sFlC-JX",
+  "paymentAmount": {
+    "currency": "EUR",
+    "value": "123450"
+  },
+  "paymentTime": "2022-11-24T18:34:09+01:00",
+  "paymentCreateTime": "2022-11-24T17:34:09+01:00",
+  "paymentStatus": "SUCCESS"
+}
+```
+
+### Response
+
+```json
+{
+  "result": {
+    "resultCode": "SUCCESS",
+    "resultStatus": "S",
+    "resultMessage": "success"
+  }
+}
+```

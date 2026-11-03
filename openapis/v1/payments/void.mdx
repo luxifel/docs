@@ -5,7 +5,10 @@ description: Void the remaining amount of an authorized payment.
 
 `POST /v1/payments/void`
 
-Voids a paid order before the payment is captured or the order confirmed, returning funds to the payer. Supports partial or full void operations.
+Voids a paid (authorized) order before the payment is captured or the order is confirmed by the merchant or payer, returning the money to the payer. Two types are supported:
+
+- **Partial void**: returns part of the payment amount to the payer without changing the order status. A timeout applies to the remaining amount; when it expires, the remaining amount is voided or confirmed automatically.
+- **Full void**: closes the order automatically.
 
 ## Request Parameters
 
@@ -49,6 +52,14 @@ Voids a paid order before the payment is captured or the order confirmed, return
   **Max length**: 64 characters
 </ResponseField>
 
+## Result Handling
+
+| resultStatus | Meaning |
+|--------------|---------|
+| `S` | The void succeeded (`SUCCESS`) |
+| `U` | Void status unknown (`UNKNOWN_EXCEPTION`, `VOID_IN_PROCESS`). Check with [inquiryVoid](/openapis/v1/payments/inquiryVoid) or retry with the same `voidRequestId` |
+| `F` | The void failed; see the result code |
+
 ## Result Codes
 
 | resultStatus | resultCode | Description |
@@ -56,7 +67,48 @@ Voids a paid order before the payment is captured or the order confirmed, return
 | `S` | `SUCCESS` | Void successful |
 | `F` | `PARAM_ILLEGAL` | Missing or invalid required parameter |
 | `F` | `ORDER_UNSUPPORTED_OPERATION` | Order does not support void |
-| `F` | `VOID_AMOUNT_EXCEED` | Void amount exceeds the original payment amount |
+| `F` | `REPEAT_REQ_INCONSISTENT` | Duplicate request with inconsistent data |
+| `F` | `ORDER_STATUS_INVALID` | The order status is invalid |
+| `F` | `PROCESS_FAIL` | Processing failed |
+| `F` | `USER_NOT_EXIST` | User does not exist |
+| `F` | `USER_STATUS_ABNORMAL` | User status is abnormal |
+| `F` | `PARTNER_NOT_EXIST` | Partner does not exist |
+| `F` | `PARTNER_STATUS_ABNORMAL` | Partner status is abnormal |
 | `F` | `MUTEX_OPERATION_IN_PROCESSING` | Another void, confirm, or capture is in progress |
+| `F` | `VOID_AMOUNT_EXCEED` | Total void amount exceeds the payment amount |
+| `F` | `ORDER_NOT_EXIST` | The order does not exist |
+| `F` | `LIMIT_CHECK_FAIL` | User balance limit verification failed |
+| `F` | `CURRENCY_NOT_SUPPORT` | The payment currency is not supported by the merchant |
 | `F` | `PARTNER_BALANCE_NOT_ENOUGH` | Insufficient partner balance |
+| `F` | `INVALID_VOID_REQUEST_AMOUNT` | The void amount is invalid |
+| `U` | `VOID_IN_PROCESS` | The void is still being processed |
 | `U` | `UNKNOWN_EXCEPTION` | Unknown error occurred |
+
+## Sample
+
+### Request
+
+```json
+{
+  "voidAmount": {
+    "value": "1000",
+    "currency": "EUR"
+  },
+  "paymentId": "20191127190741010007013213121",
+  "voidRequestId": "201231231313123124"
+}
+```
+
+### Response
+
+```json
+{
+  "result": {
+    "resultCode": "SUCCESS",
+    "resultStatus": "S",
+    "resultMessage": "Success"
+  },
+  "voidId": "20191127190741010007013213190",
+  "voidRequestId": "201231231313123124"
+}
+```

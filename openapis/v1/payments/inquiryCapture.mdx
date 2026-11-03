@@ -59,3 +59,34 @@ Queries the result of a capture operation. At least one of `captureRequestId` or
 | `F` | `PARAM_ILLEGAL` | Invalid parameters |
 | `F` | `CAPTURE_NOT_EXIST` | Capture does not exist |
 | `U` | `UNKNOWN_EXCEPTION` | Unknown error occurred |
+
+## Sample
+
+### Request
+
+```json
+{
+  "captureRequestId": "20191127190741010007013213156",
+  "captureId": "201231231313123167"
+}
+```
+
+### Response
+
+```json
+{
+  "result": {
+    "resultCode": "SUCCESS",
+    "resultStatus": "S",
+    "resultMessage": "Success"
+  },
+  "captureRequestId": "20191127190741010007013213156",
+  "captureId": "201231231313123167",
+  "captureAmount": {
+    "value": "1000",
+    "currency": "EUR"
+  },
+  "captureTime": "2021-06-08T12:12:12+01:00",
+  "captureStatus": "SUCCESS"
+}
+```

@@ -5,7 +5,13 @@ description: Receive the cashier redirect URL for use with the my.tradePay JSAPI
 
 `POST /v1/payments/notifyCashierUrl`
 
-A notification endpoint implemented by the merchant. The wallet sends the cashier redirect URL, which can then be passed to the `my.tradePay` JSAPI in the Mini Program.
+A notification endpoint **implemented by the merchant** at the `cashierNotifyUrl` passed in [pay](/openapis/v1/payments/pay). Rebell sends a cashier redirect URL, which the Mini Program can pass to the [`my.tradePay`](/jsapi/open-capabilities/my.tradePay) JSAPI (as `paymentUrl`) so the user can complete the payment.
+
+Used in **agreement pay**: Rebell sends it when a payment is still not completed after 48 hours because the payment method was disabled or the user's per-agreement limit was reached, while the user's agreement is still valid.
+
+<Info>
+Handle repeated notifications idempotently using `paymentId` (see [Idempotency](/openapis/idempotency)).
+</Info>
 
 ## Request Parameters
 
@@ -33,3 +39,26 @@ A notification endpoint implemented by the merchant. The wallet sends the cashie
 |-------------|-----------|-------------|
 | `S` | `SUCCESS` | Notification acknowledged |
 | `U` | `UNKNOWN_EXCEPTION` | Unknown error occurred |
+
+## Sample
+
+### Request
+
+```json
+{
+  "paymentId": "20191127190741010007013213190",
+  "cashierRedirectUrl": "https://<rebell-cashier-host>/payment/xxxx"
+}
+```
+
+### Response
+
+```json
+{
+  "result": {
+    "resultCode": "SUCCESS",
+    "resultStatus": "S",
+    "resultMessage": "Success"
+  }
+}
+```

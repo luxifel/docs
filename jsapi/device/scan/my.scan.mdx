@@ -5,6 +5,10 @@ description: Open the QR/barcode scanner.
 
 Scan QR codes or barcodes using the device camera.
 
+<Note>
+After `my.scan` is called, the App and Page `onHide()` and `onShow()` lifecycle callbacks run in this order: `App.onHide()` → `Page.onHide()` → `App.onShow()` → `Page.onShow()`.
+</Note>
+
 ## Parameters
 
 | Property | Type | Required | Description |
@@ -14,6 +18,10 @@ Scan QR codes or barcodes using the device camera.
 | success | Function | No | Callback with scan result |
 | fail | Function | No | Callback on failure |
 | complete | Function | No | Callback that always executes |
+| scanType | String Array | No | Types of codes to scan. Default: `['qrCode', 'barCode']` |
+| onlyFromCamera | Boolean | No | Disable selection from the album and allow scanning only with the camera. Default: `false` |
+| actionType | String | No | Scan action: `scan`, `route`, `scanAndRoute`, `scanAndRpc` |
+| needPath | Boolean | No | Whether to return the path after routing |
 
 ## Success Callback
 
@@ -22,6 +30,7 @@ Scan QR codes or barcodes using the device camera.
 | code | String | Data returned from scanning |
 | qrCode | String | QR code data returned from scanning |
 | barCode | String | Bar code data returned from scanning |
+| qr | String | QR code data returned from scanning |
 
 ## Error Codes
 

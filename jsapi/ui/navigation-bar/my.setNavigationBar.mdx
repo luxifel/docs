@@ -10,10 +10,11 @@ Use this API to customize the navigation bar appearance including title, backgro
 | Property | Type | Required | Description |
 |----------|------|----------|-------------|
 | title | String | No | Text displayed in the navigation bar |
-| image | String | No | Image URL (HTTPS only); replaces title when set |
+| image | String | No | HTTPS image URL (use a 3x high-definition image; SVG not supported). When set, `title` does not take effect |
 | backgroundColor | String | No | Background color in hex format (e.g., `#ffffff`) |
-| borderBottomColor | String | No | Bottom border color in hex format |
-| success | Function | No | Callback on success |
+| borderBottomColor | String | No | Bottom border color in hex format. Does not take effect if `backgroundColor` is set |
+| reset | Boolean | No | Restore the navigation bar to the default color scheme. Default: `false` |
+| success | Function | No | Callback on success. Receives `{ success: true }` |
 | fail | Function | No | Callback on failure |
 | complete | Function | No | Callback that always executes |
 

@@ -14,6 +14,21 @@ Use this API to navigate to a new page within the Mini Program. The current page
 | fail | Function | No | Callback on failure |
 | complete | Function | No | Callback that always executes |
 
+## Success Callback
+
+| Property | Type | Description |
+|----------|------|-------------|
+| eventChannel | Object | Event channel used to communicate with the opened page |
+
+### eventChannel Methods
+
+| Method | Description |
+|--------|-------------|
+| emit | Emits an event through the event channel |
+| on | Registers an event listener |
+| once | Registers a one-time event listener |
+| off | Removes an event listener |
+
 <Warning>
 The maximum page stack depth is 10. You can call `navigateTo` at most 10 times before needing to navigate back or use other navigation methods.
 </Warning>

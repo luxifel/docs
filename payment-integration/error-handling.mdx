@@ -18,7 +18,7 @@ Every API response conveys information at three different layers:
 | Layer | Description | Example |
 |-------|-------------|---------|
 | **HTTP Status Code** | Whether the request was correctly received and processed at a protocol level | `200`, `400`, `500` |
-| **Business Result Object** (`result`) | The outcome of the requested operation at a business level | `SUCCESS`, `PAYMENT_FAIL` |
+| **Business Result Object** (`result`) | The outcome of the requested operation at a business level | `SUCCESS`, `RISK_REJECT`, `PAYMENT_IN_PROCESS` |
 | **Payment Status** (`paymentStatus` / webhook) | The final or intermediate state of the payment transaction | `SUCCESS`, `FAIL`, `PROCESSING` |
 
 ## Result Object Structure
@@ -38,11 +38,11 @@ All Rebell API responses include a `result` object:
 ### Result Fields
 
 <ParamField path="resultCode" type="string">
-  A detailed business outcome code (e.g., `SUCCESS`, `PAYMENT_FAIL`, `USER_REJECTED`)
+  A detailed business outcome code (e.g., `SUCCESS`, `RISK_REJECT`, `INVALID_CODE`). Max 64 characters
 </ParamField>
 
 <ParamField path="resultStatus" type="string">
-  A high-level status flag used to drive merchant logic: `S`, `U`, or `F`
+  A high-level status flag used to drive merchant logic: `S`, `F`, `U`, or `A`
 </ParamField>
 
 <ParamField path="resultMessage" type="string">
@@ -58,6 +58,7 @@ The `resultStatus` field provides a fast way to determine how to proceed.
 | **S** | Success | Continue the flow |
 | **U** | Processing / Unknown | Wait or use [Inquiry API](/payment-integration/inquiring-payment-api) |
 | **F** | Failure | Abort payment |
+| **A** | Accepted, not yet completed | Continue with the next action, e.g. open `redirectActionForm.redirectUrl` with `my.tradePay` ([pay](/openapis/v1/payments/pay)) |
 
 <Warning>
 **Important:** Always evaluate `resultStatus` before inspecting specific result codes. This ensures consistent handling across all error scenarios.
@@ -82,23 +83,33 @@ Only **network-level or 5xx errors** should trigger automatic retries. Business 
 
 ## Common Result Codes
 
-The following result codes are shared across multiple payment flows:
+The following result codes are shared across multiple payment flows. Each API page lists its complete set (for example [retailPay](/openapis/v1/payments/retailPay#result-codes)); see also [Error Codes](/openapis/error-codes).
 
-| resultCode | Description | Recommended Action |
-|------------|-------------|-------------------|
-| `SUCCESS` | Operation completed successfully | Continue |
-| `PROCESSING` | Payment pending | Wait / use Inquiry |
-| `PAYMENT_FAIL` | Payment failed | Do not retry |
-| `USER_REJECTED` | User declined the payment | Allow new attempt |
-| `INSUFFICIENT_BALANCE` | User has insufficient funds | Suggest top-up |
-| `RISK_REJECT` | Rejected by risk or compliance rules | Do not retry |
-| `ORDER_STATUS_INVALID` | Invalid order state | Create new order |
-| `PAYMENT_NOT_FOUND` | Payment does not exist | Verify IDs / environment |
-| `INVALID_CODE` | Invalid or expired payment code | Ask user to refresh code |
-| `QR_EXPIRED` | QR code has expired | Generate new QR |
-| `PARAM_ILLEGAL` | Invalid request parameters | Fix request body |
-| `ACCESS_DENIED` | Credentials don't match payment | Verify Client-Id |
-| `REQUEST_TRAFFIC_EXCEED_LIMIT` | Rate limit exceeded | Reduce request frequency |
+| resultCode | resultStatus | Description | Recommended Action |
+|------------|--------------|-------------|-------------------|
+| `SUCCESS` | `S` | Operation completed successfully | Continue |
+| `ACCEPT` | `A` | Accepted, next action required | Follow `redirectActionForm` |
+| `PAYMENT_IN_PROCESS` | `U` | Payment still being processed | Wait / use Inquiry |
+| `NEED_RISK_CHALLENGE` | `U` | User must confirm in the Rebell app | Wait / use Inquiry |
+| `UNKNOWN_EXCEPTION` | `U` | Unknown error | Inquire or retry with the same idempotency key |
+| `REQUEST_TRAFFIC_EXCEED_LIMIT` | `U` | Rate limit exceeded | Reduce request frequency |
+| `RISK_REJECT` | `F` | Rejected by risk control | Do not retry |
+| `USER_AMOUNT_EXCEED_LIMIT` | `F` | Amount exceeds the user's accumulated limit | Offer another payment method |
+| `PAYMENT_AMOUNT_EXCEED_LIMIT` | `F` | Amount exceeds the transaction limit | Lower the amount or use another method |
+| `USER_STATUS_ABNORMAL` | `F` | User account status abnormal | Offer another payment method |
+| `ORDER_STATUS_INVALID` | `F` | Invalid order state (e.g. closed) | Create new order |
+| `ORDER_NOT_EXIST` | `F` | Payment/order does not exist | Verify IDs / environment; on inquiry, treat as failed |
+| `INVALID_CODE` | `F` | Payment code illegal or expired | Ask user to refresh code |
+| `AUTH_CODE_ALREADY_USED` | `F` | Payment code already used | Ask user to refresh code |
+| `REPEAT_REQ_INCONSISTENT` | `F` | Same idempotency key with different content | Fix the request; use a new key for a new transaction |
+| `PARAM_ILLEGAL` | `F` | Invalid request parameters | Fix request body |
+| `INVALID_SIGNATURE` | `F` | Signature invalid | Check signing string and encoding |
+| `ACCESS_DENIED` | `F` | No valid contract / access denied | Check contract and Client-Id |
+| `PROCESS_FAIL` | `F` | General business failure | Do not retry; contact support |
+
+<Note>
+User cancellation is not an API result code: in a Mini App it is reported by [`my.tradePay`](/jsapi/open-capabilities/my.tradePay) as `resultCode` `6001`.
+</Note>
 
 ## Handling Errors by Payment Flow
 
@@ -109,11 +120,10 @@ The following result codes are shared across multiple payment flows:
     | Result | Action |
     |--------|--------|
     | `SUCCESS` | Payment is final, complete sale |
-    | `PROCESSING` | Start [Inquiry polling](/payment-integration/inquiring-payment-api) |
-    | `INVALID_CODE` | Ask user to refresh payment code in SuperApp |
-    | `USER_REJECTED` | Abort transaction, offer alternative payment |
-    | `PAYMENT_FAIL` | Offer alternative payment method |
-    | `INSUFFICIENT_BALANCE` | Inform user, suggest top-up |
+    | `PAYMENT_IN_PROCESS` / `NEED_RISK_CHALLENGE` / `UNKNOWN_EXCEPTION` (`U`) | Start [Inquiry polling](/payment-integration/inquiring-payment-api) |
+    | `INVALID_CODE` / `AUTH_CODE_ALREADY_USED` | Ask user to refresh payment code in SuperApp |
+    | `USER_AMOUNT_EXCEED_LIMIT` / `PAYMENT_AMOUNT_EXCEED_LIMIT` | Inform user, offer alternative payment |
+    | `RISK_REJECT` | Offer alternative payment method |
 
     ```javascript Retail Pay Error Handling
     async function handleRetailPayResponse(response) {
@@ -123,18 +133,18 @@ The following result codes are shared across multiple payment flows:
           return completeTransaction(response.paymentId);
 
         case 'U':
-          // Processing - start polling
-          return pollPaymentStatus(response.paymentId);
+          // Pending (e.g. PAYMENT_IN_PROCESS, NEED_RISK_CHALLENGE) - start polling
+          return pollPaymentStatus(response.paymentRequestId);
 
         case 'F':
           // Failed - handle specific error
           switch (response.result.resultCode) {
             case 'INVALID_CODE':
+            case 'AUTH_CODE_ALREADY_USED':
               return showError('Please refresh your payment code and try again');
-            case 'USER_REJECTED':
-              return showError('Payment was cancelled');
-            case 'INSUFFICIENT_BALANCE':
-              return showError('Insufficient balance. Please top up and try again');
+            case 'USER_AMOUNT_EXCEED_LIMIT':
+            case 'PAYMENT_AMOUNT_EXCEED_LIMIT':
+              return showError('Amount exceeds your limit. Please use another payment method');
             default:
               return showError('Payment failed. Please try another payment method');
           }
@@ -144,15 +154,15 @@ The following result codes are shared across multiple payment flows:
   </Tab>
 
   <Tab title="QR Order Pay">
-    Error handling for [QR Order Pay](/payment-integration/qr-order-pay) (user scans merchant QR):
+    Error handling for [QR Order Pay](/payment-integration/qr-order-pay) (user scans merchant QR). `createQrOrder` only creates the order; the payment result arrives by webhook or Inquiry:
 
     | Result | Action |
     |--------|--------|
-    | `SUCCESS` | Wait for webhook and fulfill order |
-    | `QR_EXPIRED` | Generate a new QR code |
-    | `USER_REJECTED` | Keep order open, allow retry |
-    | `PAYMENT_FAIL` | Allow retry with new QR |
-    | `ORDER_STATUS_INVALID` | Create new order |
+    | `SUCCESS` | Display the QR code; wait for webhook and fulfill order |
+    | `REPEAT_REQ_INCONSISTENT` | Same `merchantTransId` with different content: fix the request |
+    | `NOT_EXIST_VALID_CONTRACT` / `ACCESS_DENIED` | Check the merchant contract |
+    | `PARAM_ILLEGAL` | Fix the request body |
+    | QR not paid in time | Check with Inquiry, then create a new order |
 
     ```javascript QR Order Pay Error Handling
     async function handleQROrderResponse(response) {
@@ -163,8 +173,9 @@ The following result codes are shared across multiple payment flows:
 
       // Handle errors
       switch (response.result.resultCode) {
-        case 'ORDER_STATUS_INVALID':
-          return createNewOrder();
+        case 'REPEAT_REQ_INCONSISTENT':
+          console.error('merchantTransId reused with different content');
+          return showError('Unable to generate QR code');
         case 'PARAM_ILLEGAL':
           console.error('Invalid request parameters');
           return showError('Unable to generate QR code');
@@ -181,10 +192,10 @@ The following result codes are shared across multiple payment flows:
     | Result | Action |
     |--------|--------|
     | `SUCCESS` | Redirect user, fulfill order after webhook |
-    | `PROCESSING` | Wait for webhook or use Inquiry |
-    | `ORDER_STATUS_INVALID` | Generate a new payment link |
-    | `PAYMENT_FAIL` | Restart checkout |
-    | `PAYMENT_IN_PROCESS` | Check existing payment status |
+    | `UNKNOWN_EXCEPTION` (`U`) | Retry with the same `merchantTransId`, or use Inquiry |
+    | `REPEAT_REQ_INCONSISTENT` | Same `merchantTransId` with different content: fix the request |
+    | `NOT_EXIST_VALID_CONTRACT` / `MERCHANT_STATUS_ABNORMAL` | Check the merchant contract and status |
+    | `PARAM_ILLEGAL` | Fix the request body |
 
     ```javascript Link Pay Error Handling
     async function handleLinkPayResponse(response) {
@@ -193,14 +204,12 @@ The following result codes are shared across multiple payment flows:
         return redirectToPayment(response.redirectUrl, response.appLinks);
       }
 
-      switch (response.result.resultCode) {
-        case 'ORDER_STATUS_INVALID':
-          return generateNewPaymentLink();
-        case 'PAYMENT_IN_PROCESS':
-          return checkExistingPayment();
-        default:
-          return showError('Unable to initiate payment. Please try again');
+      if (response.result.resultStatus === 'U') {
+        // Unknown: retry with the same merchantTransId or check with Inquiry
+        return checkExistingPayment();
       }
+
+      return showError('Unable to initiate payment. Please try again');
     }
     ```
   </Tab>
@@ -212,28 +221,32 @@ The following result codes are shared across multiple payment flows:
     |---------------|--------|
     | `SUCCESS` | Stop polling, mark order as paid |
     | `FAIL` | Stop polling, mark order as failed |
-    | `PROCESSING` | Continue polling (within limits) |
+    | `PROCESSING` | Continue polling (every 5 s, up to 1 minute) |
+    | `AUTH_SUCCESS` | Pre-authorization completed (auth capture): capture or void |
 
     | resultCode | Action |
     |------------|--------|
-    | `PAYMENT_NOT_FOUND` | Verify paymentId and environment |
+    | `ORDER_NOT_EXIST` | Payment not accepted: treat as failed (verify IDs and environment) |
     | `ACCESS_DENIED` | Check Client-Id credentials |
     | `REQUEST_TRAFFIC_EXCEED_LIMIT` | Reduce polling frequency |
+    | `UNKNOWN_EXCEPTION` | Retry |
 
     ```javascript Inquiry Error Handling
     async function handleInquiryResponse(response) {
       // Check API-level result first
       if (response.result.resultStatus === 'F') {
         switch (response.result.resultCode) {
-          case 'PAYMENT_NOT_FOUND':
-            console.error('Payment not found - check paymentId');
-            return { status: 'error', retry: false };
+          case 'ORDER_NOT_EXIST':
+            return { status: 'failed', retry: false };
           case 'ACCESS_DENIED':
             console.error('Access denied - check credentials');
             return { status: 'error', retry: false };
-          case 'REQUEST_TRAFFIC_EXCEED_LIMIT':
-            return { status: 'rate_limited', retry: true, delay: 5000 };
+          default:
+            return { status: 'manual_check', retry: false };
         }
+      }
+      if (response.result.resultStatus === 'U') {
+        return { status: 'pending', retry: true, delay: 5000 };
       }
 
       // Check payment status
@@ -242,8 +255,10 @@ The following result codes are shared across multiple payment flows:
           return { status: 'paid', retry: false };
         case 'FAIL':
           return { status: 'failed', retry: false };
+        case 'AUTH_SUCCESS':
+          return { status: 'authorized', retry: false };
         case 'PROCESSING':
-          return { status: 'pending', retry: true };
+          return { status: 'pending', retry: true, delay: 5000 };
       }
     }
     ```
@@ -294,7 +309,7 @@ Retries must be handled carefully to avoid duplicate payments.
     <Error>
     **Never retry these scenarios:**
 
-    - Business failures (`PAYMENT_FAIL`, `USER_REJECTED`, `RISK_REJECT`)
+    - Business failures (`resultStatus` `F`, e.g. `RISK_REJECT`, `USER_AMOUNT_EXCEED_LIMIT`)
     - Requests using a **new `paymentRequestId`** for the same order
     - Requests after receiving final `SUCCESS`
     - HTTP 4xx errors (client-side issues)
@@ -325,7 +340,7 @@ Retries must be handled carefully to avoid duplicate payments.
 </Tabs>
 
 <Warning>
-**Critical:** The `paymentRequestId` acts as the idempotency key and must be unique per payment attempt. Never generate a new `paymentRequestId` when retrying the same payment.
+**Critical:** The idempotency key (`paymentRequestId`, or `order.merchantTransId` for QR Order / Link Pay) and must be unique per payment attempt. Never generate a new key when retrying the same payment.
 </Warning>
 
 ## Webhook Error Handling
@@ -334,12 +349,15 @@ Webhook delivery is **at-least-once**. Your webhook handlers must be idempotent.
 
 | Scenario | Action |
 |----------|--------|
-| Duplicate events | Ignore and return HTTP 200 |
-| Invalid signatures | Reject and log (return 4xx) |
-| Temporary internal errors | Return non-2xx to trigger retry |
-| Unknown event types | Log and return HTTP 200 |
+| Duplicate notifications | Ignore and acknowledge (`result.resultCode` = `SUCCESS`) |
+| Invalid signatures | Reject and log (return 4xx); Rebell will retry |
+| Temporary internal errors | Return non-2xx (or a non-`SUCCESS` result) to trigger retry |
+| Unknown orders | Log and acknowledge |
 
 ```javascript Webhook Error Handling
+// Acknowledge with result SUCCESS; any other resultCode makes Rebell retry
+const ACK = { result: { resultCode: 'SUCCESS', resultStatus: 'S', resultMessage: 'success' } };
+
 app.post('/webhooks/rebell', async (req, res) => {
   // Verify signature first
   if (!verifySignature(req)) {
@@ -354,12 +372,12 @@ app.post('/webhooks/rebell', async (req, res) => {
     const existing = await db.payments.findOne({ paymentId });
     if (existing?.status === 'paid' || existing?.status === 'failed') {
       console.log('Duplicate webhook, ignoring');
-      return res.status(200).send('OK');
+      return res.status(200).json(ACK);
     }
 
     // Process the event
     await processPaymentResult(req.body);
-    return res.status(200).send('OK');
+    return res.status(200).json(ACK);
 
   } catch (error) {
     console.error('Webhook processing error:', error);
@@ -377,28 +395,29 @@ Webhooks always represent the **final payment outcome**. See [Webhooks](/payment
 
 Technical error codes should **never** be exposed directly to end users. Map them to friendly messages:
 
-| resultCode | User Message |
-|------------|--------------|
-| `USER_REJECTED` | "Payment cancelled" |
-| `INSUFFICIENT_BALANCE` | "Insufficient balance. Please top up your account." |
-| `PROCESSING` | "Waiting for confirmation..." |
-| `PAYMENT_FAIL` | "Payment failed. Please try again." |
-| `INVALID_CODE` | "Payment code expired. Please refresh and try again." |
-| `QR_EXPIRED` | "QR code expired. Please scan the new code." |
+| Code | User Message |
+|------|--------------|
+| `my.tradePay` `6001` | "Payment cancelled" |
+| `USER_AMOUNT_EXCEED_LIMIT` / `PAYMENT_AMOUNT_EXCEED_LIMIT` | "Amount exceeds your limit. Please use another payment method." |
+| `PAYMENT_IN_PROCESS` / `paymentStatus` `PROCESSING` | "Waiting for confirmation..." |
+| `NEED_RISK_CHALLENGE` | "Please confirm the payment in the Rebell app." |
+| `INVALID_CODE` / `AUTH_CODE_ALREADY_USED` | "Payment code expired. Please refresh and try again." |
 | `RISK_REJECT` | "Payment could not be completed. Please try another method." |
+| `ORDER_STATUS_INVALID` | "This order is no longer valid. Please start again." |
 | Network errors | "Connection error. Please check your internet and try again." |
 
 ```javascript User Message Mapping
 const userMessages = {
-  USER_REJECTED: 'Payment cancelled',
-  INSUFFICIENT_BALANCE: 'Insufficient balance. Please top up your account.',
-  PROCESSING: 'Waiting for confirmation...',
-  PAYMENT_FAIL: 'Payment failed. Please try again.',
+  USER_CANCELLED: 'Payment cancelled', // my.tradePay resultCode 6001
+  USER_AMOUNT_EXCEED_LIMIT: 'Amount exceeds your limit. Please use another payment method.',
+  PAYMENT_AMOUNT_EXCEED_LIMIT: 'Amount exceeds your limit. Please use another payment method.',
+  PAYMENT_IN_PROCESS: 'Waiting for confirmation...',
+  NEED_RISK_CHALLENGE: 'Please confirm the payment in the Rebell app.',
   INVALID_CODE: 'Payment code expired. Please refresh and try again.',
-  QR_EXPIRED: 'QR code expired. Please scan the new code.',
+  AUTH_CODE_ALREADY_USED: 'Payment code expired. Please refresh and try again.',
   RISK_REJECT: 'Payment could not be completed. Please try another method.',
   ORDER_STATUS_INVALID: 'This order is no longer valid. Please start again.',
-  PAYMENT_NOT_FOUND: 'Payment not found. Please contact support.',
+  ORDER_NOT_EXIST: 'Payment not found. Please contact support.',
   default: 'Something went wrong. Please try again.'
 };
 
@@ -463,27 +482,26 @@ class PaymentErrorHandler {
     const { resultCode } = response.result;
 
     // Determine if retry is allowed
-    const canRetry = !['USER_REJECTED', 'RISK_REJECT', 'INSUFFICIENT_BALANCE']
-      .includes(resultCode);
+    // Only a refreshed payment code may succeed; other F results are final
+    const canRetry = ['INVALID_CODE', 'AUTH_CODE_ALREADY_USED'].includes(resultCode);
 
     return {
       success: false,
       pending: false,
       error: resultCode,
       canRetry,
-      action: canRetry ? 'retry' : 'abort',
+      action: canRetry ? 'retry_with_new_code' : 'abort',
       userMessage: this.getUserMessage(resultCode)
     };
   }
 
   getUserMessage(resultCode) {
     const messages = {
-      USER_REJECTED: 'Payment cancelled',
-      INSUFFICIENT_BALANCE: 'Insufficient balance',
+      USER_AMOUNT_EXCEED_LIMIT: 'Amount exceeds your limit',
+      PAYMENT_AMOUNT_EXCEED_LIMIT: 'Amount exceeds your limit',
       RISK_REJECT: 'Payment could not be completed',
       INVALID_CODE: 'Please refresh your payment code',
-      QR_EXPIRED: 'QR code expired',
-      PAYMENT_FAIL: 'Payment failed. Please try again.'
+      AUTH_CODE_ALREADY_USED: 'Please refresh your payment code'
     };
     return messages[resultCode] || 'Something went wrong. Please try again.';
   }
@@ -512,11 +530,12 @@ Test these error scenarios in sandbox before going live:
 
 <Checks>
   - SUCCESS response handling
-  - PROCESSING response and polling flow
-  - PAYMENT_FAIL handling (no retry)
-  - USER_REJECTED handling
-  - INSUFFICIENT_BALANCE handling
-  - INVALID_CODE / QR_EXPIRED recovery
+  - Pending (`U`, e.g. `PAYMENT_IN_PROCESS`) response and polling flow
+  - `RISK_REJECT` handling (no retry)
+  - User cancellation (`my.tradePay` `6001`)
+  - `USER_AMOUNT_EXCEED_LIMIT` handling
+  - `INVALID_CODE` / `AUTH_CODE_ALREADY_USED` recovery
+  - Inquiry returning `ORDER_NOT_EXIST`
   - Network timeout with retry
   - HTTP 5xx with retry and backoff
   - HTTP 429 rate limiting

@@ -5,12 +5,15 @@ description: Capture the amount of an authorized payment.
 
 `POST /v1/payments/capture`
 
-Captures the amount of an original authorized payment, transferring funds from the user account to the merchant account. Supports full capture or multiple partial captures.
+Captures the amount of an authorized payment from the user's account and transfers it to the merchant's account (for example after the user confirms receipt). Two capture types are supported:
+
+- **Full capture**: capture the full authorized amount once. Useful for merchants with a delayed order fulfillment process.
+- **Multiple captures**: capture the authorized amount over several captures. Useful when the payment amount changes because of shipping, taxes or other factors.
 
 ## Request Parameters
 
 <ParamField body="captureRequestId" type="string" required>
-  Merchant-generated unique ID for this capture.
+  Merchant-generated unique ID for this capture. Used for idempotency control.
 
   **Max length**: 64 characters
 </ParamField>
@@ -25,8 +28,8 @@ Captures the amount of an original authorized payment, transferring funds from t
   Amount to capture. Omit for full capture. See [Amount](/openapis/v1/data-dictionary#amount).
 </ParamField>
 
-<ParamField body="isLastCapture" type="boolean">
-  Indicates this is the final capture. Defaults to `false` — set to `true` to close the order after this capture.
+<ParamField body="isLastCapture" type="string">
+  Whether this is the last capture: `"true"` or `"false"` (sent as a string). `"true"` means this is the final capture; `"false"` allows another capture to follow. Defaults to `"false"` if not set.
 </ParamField>
 
 <ParamField body="extendInfo" type="string">
@@ -51,16 +54,65 @@ Captures the amount of an original authorized payment, transferring funds from t
   Capture processing time in ISO 8601 format.
 </ResponseField>
 
+## Result Handling
+
+| resultStatus | Meaning |
+|--------------|---------|
+| `S` | The capture succeeded (`SUCCESS`) |
+| `U` | Capture status unknown (`UNKNOWN_EXCEPTION`, `CAPTURE_IN_PROCESS`). Check with [inquiryCapture](/openapis/v1/payments/inquiryCapture) or retry with the same `captureRequestId` |
+| `F` | The capture failed; see the result code |
+
 ## Result Codes
 
 | resultStatus | resultCode | Description |
 |-------------|-----------|-------------|
 | `S` | `SUCCESS` | Capture successful |
 | `F` | `PARAM_ILLEGAL` | Missing or invalid required parameter |
-| `F` | `ORDER_UNSUPPORTED_OPERATION` | Order does not support capture |
+| `F` | `ORDER_UNSUPPORTED_OPERATION` | The order does not support capture (e.g. direct pay product) |
 | `F` | `REPEAT_REQ_INCONSISTENT` | Duplicate request with inconsistent data |
 | `F` | `ORDER_STATUS_INVALID` | Order status does not allow capture |
-| `F` | `RISK_REJECT` | Transaction rejected by risk engine |
-| `F` | `CAPTURE_AMOUNT_EXCEED_LIMIT` | Capture amount exceeds the authorization limit |
-| `F` | `MULTIPLE_CAPTURE_NOT_SUPPORTED` | Multiple captures not supported for this order |
+| `F` | `RISK_REJECT` | Rejected by risk control |
+| `F` | `PROCESS_FAIL` | Processing failed |
+| `F` | `USER_NOT_EXIST` | User does not exist |
+| `F` | `USER_STATUS_ABNORMAL` | User status is abnormal |
+| `F` | `PARTNER_NOT_EXIST` | Partner does not exist |
+| `F` | `PARTNER_STATUS_ABNORMAL` | Partner status is abnormal |
+| `F` | `MUTEX_OPERATION_IN_PROCESSING` | Another void, confirm or capture is in progress for this payment |
+| `F` | `ORDER_NOT_EXIST` | The order does not exist |
+| `F` | `CURRENCY_NOT_SUPPORT` | The payment currency is not supported by the merchant |
+| `F` | `USER_BALANCE_NOT_ENOUGH` | The user's balance is not enough |
+| `F` | `CAPTURE_AMOUNT_EXCEED_LIMIT` | The total capture amount exceeds the authorized amount |
+| `F` | `MULTIPLE_CAPTURE_NOT_SUPPORTED` | The order does not support multiple captures |
+| `F` | `INVALID_EXCESS_CAPTURE_REQUEST` | The order does not support over-capture after a partial capture |
+| `U` | `CAPTURE_IN_PROCESS` | The capture is being processed |
 | `U` | `UNKNOWN_EXCEPTION` | Unknown error occurred |
+
+## Sample
+
+### Request
+
+```json
+{
+  "captureRequestId": "20191127190741010007013213156",
+  "paymentId": "20191127190741010007013213121",
+  "isLastCapture": "true",
+  "captureAmount": {
+    "value": "1000",
+    "currency": "EUR"
+  }
+}
+```
+
+### Response
+
+```json
+{
+  "result": {
+    "resultCode": "SUCCESS",
+    "resultStatus": "S",
+    "resultMessage": "Success"
+  },
+  "captureId": "201231231313123167",
+  "captureTime": "2021-06-08T12:12:12+01:00"
+}
+```

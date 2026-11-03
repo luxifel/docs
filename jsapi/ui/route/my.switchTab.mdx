@@ -14,6 +14,32 @@ Use this API to navigate to a page defined in the tab bar configuration. All non
 | fail | Function | No | Callback on failure |
 | complete | Function | No | Callback that always executes |
 
+<Note>
+Pages opened with `my.navigateTo` or `my.redirectTo` do not show the bottom tab bar, even if they are defined in the `tabBar` configuration. The first page of the `tabBar` must be the home page.
+</Note>
+
+## tabBar Configuration
+
+Tab pages are defined in the `tabBar` field of `app.json`:
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| textColor | HexColor | No | Text color |
+| selectedColor | HexColor | No | Color of highlighted text |
+| backgroundColor | HexColor | No | Background color |
+| items | Array | Yes | Configuration of each tab |
+
+Each item in `items`:
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| pagePath | String | Yes | Page path |
+| name | String | Yes | Tab name |
+| icon | String | No | Normal icon path |
+| activeIcon | String | No | Highlighted icon path |
+
+The recommended icon size is 60×60 px; other sizes are stretched non-uniformly.
+
 ## Code Example
 
 ### Basic Usage

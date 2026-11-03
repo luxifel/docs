@@ -5,24 +5,24 @@ description: Query user information using an access token.
 
 `POST /v1/users/inquiryUserInfo`
 
-Queries user profile information using a valid access token.
+Queries user information with an access token. The information returned is defined by the **scopes** the user granted when the Mini Program called [`my.getAuthCode`](/jsapi/open-capabilities/my.getAuthCode); the access token is obtained with [applyToken](/openapis/v1/authorizations/applyToken).
 
 ## Request Parameters
 
 <ParamField body="accessToken" type="string" required>
-  Token for accessing the user resource scope.
+  Access token used to access the user information, obtained from [applyToken](/openapis/v1/authorizations/applyToken). No special characters (`@`, `#`, `?`).
 
   **Max length**: 128 characters
 </ParamField>
 
 <ParamField body="authClientId" type="string">
-  Client identifier assigned by the wallet.
+  Unique ID assigned by the super app to identify the authorized merchant. No special characters (`@`, `#`, `?`).
 
   **Max length**: 128 characters
 </ParamField>
 
 <ParamField body="extendInfo" type="string">
-  Extended information for wallet and merchant use.
+  Extended information (JSON string, may be null). No special characters (`@`, `#`, `?`). Include `customerBelongsTo` (the `siteName` from [`my.getSiteInfo`](/jsapi/alipay-connect/my.getSiteInfo)) in the Mini Program scenario, e.g. `"{\"customerBelongsTo\":\"siteNameExample\"}"`.
 
   **Max length**: 4096 characters
 </ParamField>
@@ -34,7 +34,7 @@ Queries user profile information using a valid access token.
 </ResponseField>
 
 <ResponseField name="userInfo" type="object">
-  User profile information.
+  User information. Returned when `result.resultStatus` is `S`. The data returned depends on the granted scopes and is subject to the laws and regulations of the country or region where the super app is released. The `extendInfo` of `userInfo` carries the user identifiers `appUserId` (assigned by the super app) and `acqUserId` (assigned by the acquiring merchant service).
 
   <Expandable title="userInfo fields">
     | Field | Type | Description |
@@ -53,6 +53,14 @@ Queries user profile information using a valid access token.
   </Expandable>
 </ResponseField>
 
+## Result Handling
+
+| resultStatus | Meaning |
+|--------------|---------|
+| `S` | The inquiry succeeded; `userInfo` contains the information within the token's scopes |
+| `U` | Unknown status (`UNKNOWN_EXCEPTION`); retry |
+| `F` | The inquiry failed; see the result code |
+
 ## Result Codes
 
 | resultStatus | resultCode | Description |
@@ -69,3 +77,56 @@ Queries user profile information using a valid access token.
 | `F` | `INVALID_AGENT_TOKEN` | Mini program token invalid |
 | `U` | `UNKNOWN_EXCEPTION` | Unknown error occurred |
 | `U` | `REQUEST_TRAFFIC_EXCEED_LIMIT` | Rate limit exceeded |
+
+## Sample
+
+The merchant server calls this API with the access token; Rebell returns the user's information according to the token's scopes.
+
+### Request
+
+```json
+{
+  "accessToken": "281010033AB2F588D14B43238637264FCA5AAF35xxxx",
+  "extendInfo": "{\"customerBelongsTo\":\"siteNameExample\"}"
+}
+```
+
+### Response
+
+```json
+{
+  "result": {
+    "resultCode": "SUCCESS",
+    "resultStatus": "S",
+    "resultMessage": "success"
+  },
+  "userInfo": {
+    "userId": "1000001119398804xxxx",
+    "loginIdInfos": [
+      {
+        "loginId": "1116874199xxxx",
+        "loginIdType": "MOBILE_PHONE",
+        "extendInfo": "{}"
+      }
+    ],
+    "status": "ACTIVE",
+    "nickName": "Jack",
+    "userName": {
+      "firstName": "Jack",
+      "lastName": "Sparrow"
+    },
+    "avatar": "https://example.com/avatar.htm?avatarId=FBF16F91-28FB-47EC-B9BE-27B285C23CD3xxxx",
+    "gender": "MALE",
+    "birthday": "2020-07-25",
+    "nationality": "IT",
+    "contactInfos": [
+      {
+        "contactNo": "1116874199xxxx",
+        "contactType": "MOBILE_PHONE",
+        "extendInfo": "{}"
+      }
+    ],
+    "extendInfo": "{}"
+  }
+}
+```

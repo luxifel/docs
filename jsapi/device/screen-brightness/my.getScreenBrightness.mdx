@@ -10,7 +10,7 @@ Use this API to get the current screen brightness level.
 | Property | Type | Required | Description |
 |----------|------|----------|-------------|
 | success | Function | No | Callback on success |
-| fail | Function | No | Callback on failure |
+| fail | Function | No | Callback on failure. Receives an object with `error` (Number, error code) and `errorMessage` (String) |
 | complete | Function | No | Callback that always executes |
 
 ## Success Callback Parameters
@@ -86,3 +86,7 @@ Page({
     Set screen brightness
   </Card>
 </CardGroup>
+
+<Note>
+On Xiaomi phones the reported brightness is not consistent with the actual device brightness, so this API cannot return the correct value on those devices.
+</Note>

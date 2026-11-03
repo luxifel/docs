@@ -7,6 +7,139 @@ Mini Apps run inside the Rebell SuperApp but execute in a **client-side sandbox*
 
 This section describes the Rebell **authorization-code pattern** used to establish a trusted user context on the backend. This is the foundation for all other backend operations (orders, user profile access, payments, etc.).
 
+## User Authorization
+
+User authorization is the process of obtaining the user's consent to access their information. It is based on the industry-standard **OAuth 2.0** authorization mechanism: a Mini Program must get permission from the user before obtaining and using any user information.
+
+<Warning>
+Fully respect user privacy and use the authorization properly. If user information is used beyond the agreed scope or reasonable usage, the platform may permanently withdraw the Mini Program's interface permissions.
+</Warning>
+
+### Terminology
+
+| Term | Description |
+|------|-------------|
+| **Scope** (`scope`) | The range of permissions requested from the user. A scope covers at least one OpenAPI or JSAPI. Several scopes can be combined in one authorization. See [Scopes](/jsapi/open-capabilities/my.getAuthCode#authorization-scopes). |
+| **Authorization code** (`authCode`) | Temporary authorization credential returned to the Mini Program. Exchange it promptly for an access token. |
+| **Access token** (`accessToken`) | Longer-lived authorization credential used by the merchant server to call authorized OpenAPIs. Mind its scope and validity period. |
+| **Refresh token** (`refreshToken`) | Used to obtain a new access token after the access token expires. The refresh token also has a validity period. |
+
+### Access Process
+
+Taking user information as an example:
+
+```mermaid
+sequenceDiagram
+    participant MP as Mini Program
+    participant App as Rebell SuperApp
+    participant Server as Merchant Server
+    participant API as Rebell OpenAPI
+
+    MP->>App: 1. my.getAuthCode({ scopes })
+    App-->>MP: authCode
+    MP->>Server: 2. Send authCode
+    Server->>API: 3. POST /v1/authorizations/applyToken
+    API-->>Server: accessToken, refreshToken, customerId
+    Server-->>MP: 4. Authorization result (session)
+    Server->>API: 5. (Optional) POST /v1/users/inquiryUserInfo
+```
+
+1. The Mini Program calls [`my.getAuthCode`](/jsapi/open-capabilities/my.getAuthCode) to get an `authCode` from the Rebell app.
+2. The Mini Program sends the `authCode` to the merchant server.
+3. The merchant server calls [applyToken](/openapis/v1/authorizations/applyToken) and receives the access token.
+4. The merchant server stores the access token and returns the authorization result to the Mini Program.
+5. With the access token, the merchant server can call other authorized OpenAPIs, such as [inquiryUserInfo](/openapis/v1/customers/inquiryUserInfo), within the token's scope and validity period.
+
+To authorize other information, request a different scope in `scopes` when calling `my.getAuthCode`.
+
+### Obtain the authCode
+
+```javascript
+my.getAuthCode({
+  scopes: ['auth_base'],
+  success: (res) => {
+    // Send res.authCode to your server
+  },
+  fail: (err) => {
+    console.error(err.error, err.errorMessage);
+    if (err.authErrorScopes) {
+      console.error('Denied scopes:', err.authErrorScopes);
+    }
+  },
+});
+```
+
+### Obtain the accessToken
+
+The merchant server exchanges the `authCode` with [applyToken](/openapis/v1/authorizations/applyToken):
+
+```json
+{
+  "grantType": "AUTHORIZATION_CODE",
+  "authCode": "2810111301lGZcM9CjlF91WH00039190xxxx",
+  "extendInfo": "{\"customerBelongsTo\":\"siteNameExample\"}"
+}
+```
+
+The response contains `accessToken`, `accessTokenExpiryTime`, `refreshToken`, `refreshTokenExpiryTime` and `customerId`. When the access token expires, call applyToken with `grantType` = `REFRESH_TOKEN` and the `refreshToken`; after `refreshTokenExpiryTime`, the user must authorize again. To revoke an authorization, call [cancelToken](/openapis/v1/authorizations/cancelToken).
+
+<Note>
+Every authorization returns a different `authCode`. An `authCode` can be used **only once** and expires automatically (at most within one day; codes from agreement signing expire after 10 minutes), so exchange it immediately.
+</Note>
+
+### Authorization Modes
+
+<Tabs>
+  <Tab title="Silent mode">
+    `auth_base` returns the `authCode` without showing a consent dialog. Your server exchanges it for an access token and the user identifier.
+
+    Silent authorization is only available for **first-party** Mini Programs. All third-party Mini Programs require explicit user authorization.
+  </Tab>
+  <Tab title="User consent mode">
+    Any other scope shows a consent dialog in the Rebell app, and the user must accept before an `authCode` is returned.
+
+    To display public profile information (avatar, nickname, gender, region), use the `<button open-type="getAuthorize" scope="userInfo">` component together with [`my.getOpenUserInfo`](/jsapi/open-capabilities/my.getOpenUserInfo). This requires the **"obtain basic member information"** feature: in the Mini Program Platform, open your Mini Program, go to **Features → Add Feature**, tick it and confirm.
+  </Tab>
+</Tabs>
+
+### Getting User Information
+
+| Need | Use |
+|------|-----|
+| Display avatar, nickname, gender, region | [`my.getOpenUserInfo`](/jsapi/open-capabilities/my.getOpenUserInfo) after the user taps the authorization button |
+| User identity or scoped data (name, contact info, addresses, codice fiscale, …) on your server | `my.getAuthCode` with the scopes → [applyToken](/openapis/v1/authorizations/applyToken) → [inquiryUserInfo](/openapis/v1/customers/inquiryUserInfo) |
+
+### Authorization Rules
+
+- **Do not request authorization on the Mini Program's first screen.** Users must be able to understand the Mini Program and its business before being asked for authorization. Integrate the request into the business flow.
+- Request only information related to your business, and only what you need. Do not request the user ID or real name through `my.getOpenUserInfo`; it returns only basic information.
+- Basic user information and the user's mobile phone number are obtained by two different JSAPIs and cannot be requested in the same modal.
+- Handle refusal: if the user denies authorization, offer an alternative (for example, entering the information manually), and show the authorization request again when the business needs it.
+
+### API List
+
+| Type | API | Description |
+|------|-----|-------------|
+| JSAPI | [`my.getAuthCode`](/jsapi/open-capabilities/my.getAuthCode) | Gets the user's authorization code |
+| JSAPI | [`my.getOpenUserInfo`](/jsapi/open-capabilities/my.getOpenUserInfo) | Gets basic user information (avatar, nickname, …) |
+| OpenAPI | [`/v1/authorizations/applyToken`](/openapis/v1/authorizations/applyToken) | Obtains or refreshes the access token |
+| OpenAPI | [`/v1/authorizations/cancelToken`](/openapis/v1/authorizations/cancelToken) | Cancels an access token |
+| OpenAPI | [`/v1/users/inquiryUserInfo`](/openapis/v1/customers/inquiryUserInfo) | Queries user information with the access token |
+
+### FAQ
+
+<AccordionGroup>
+  <Accordion title="Why use my.getAuthCode?">
+    All reading and writing of user information on the Mini Program Platform requires the user's consent. User authorization, based on OAuth 2.0, is the mechanism through which developers obtain user information.
+  </Accordion>
+  <Accordion title="Why is user authorization not allowed on the first screen?">
+    For a better user experience, authorization guidance must come after the user understands the Mini Program's business. Add the authorization request into the business process instead.
+  </Accordion>
+  <Accordion title="Can the userId be obtained through my.getAuthCode?">
+    No. The Mini Program only receives an `authCode`. The user identity is obtained server-side: applyToken returns the `customerId`, and [inquiryUserInfo](/openapis/v1/customers/inquiryUserInfo) returns `userInfo.userId` within the granted scopes.
+  </Accordion>
+</AccordionGroup>
+
 ## Trust Model Overview
 
 ### Actors
@@ -59,7 +192,7 @@ An `authCode` is a **short-lived, single-use** authorization artifact issued by 
 
 | Property | Description |
 |----------|-------------|
-| **Short-lived** | Expires quickly (typically minutes) |
+| **Short-lived** | Expires automatically (at most one day; 10 minutes for agreement signing). Exchange it immediately |
 | **Single-use** | Cannot be reused after exchange |
 | **Bound** | Tied to user session, Mini App, and requested scopes |
 
@@ -100,7 +233,7 @@ sequenceDiagram
     Platform-->>MiniApp: 5. Return authCode (short-lived)
     MiniApp->>Backend: 6. POST /session/bootstrap { authCode }
     Backend->>OpenAPI: 7. Exchange authCode (signed request)
-    OpenAPI-->>Backend: 8. User context (userId, scopes, expiry)
+    OpenAPI-->>Backend: 8. accessToken, refreshToken, customerId, expiry
     Backend-->>MiniApp: 9. Session established (cookie or token)
 ```
 
@@ -116,6 +249,10 @@ sequenceDiagram
       success: (res) => {
         const authCode = res.authCode;
         bootstrapSession(authCode);
+      },
+      fail: (err) => {
+        // error 11: user cancelled; explain why the data is needed and let them retry
+        console.error(err.error, err.errorMessage);
       }
     });
     ```
@@ -134,7 +271,7 @@ sequenceDiagram
   </Step>
 
   <Step title="Backend Exchanges authCode">
-    Backend exchanges authCode with Rebell OpenAPI (server-to-server, signed)
+    Backend exchanges authCode with Rebell OpenAPI ([applyToken](/openapis/v1/authorizations/applyToken), server-to-server, signed)
   </Step>
 
   <Step title="Backend Establishes Session">
@@ -163,9 +300,9 @@ When the backend receives `authCode`, it must:
 
   <Step title="Validate Response">
     Validate the response:
-    - Mini App identifier (if provided)
-    - Granted scopes match what is required
-    - Token/user context is not expired
+    - `result.resultStatus` is `S`
+    - `customerId` and `accessToken` are present
+    - `accessTokenExpiryTime` is in the future
   </Step>
 
   <Step title="Create Session">
@@ -187,24 +324,29 @@ app.post('/session/bootstrap', async (req, res) => {
   }
 
   try {
-    // 2. Exchange authCode with Rebell OpenAPI
-    const rebellResponse = await rebellClient.post('/v1/miniapp/auth/token', {
-      grantType: 'authorization_code',
-      code: authCode
+    // 2. Exchange authCode with Rebell OpenAPI (signed request)
+    const rebellResponse = await rebellClient.post('/v1/authorizations/applyToken', {
+      grantType: 'AUTHORIZATION_CODE',
+      authCode,
+      extendInfo: JSON.stringify({ customerBelongsTo: SITE_NAME })
     });
 
-    const { userId, accessToken, scopes, expiresIn } = rebellResponse.data;
+    const { result, customerId, accessToken, accessTokenExpiryTime,
+            refreshToken, refreshTokenExpiryTime } = rebellResponse.data;
 
-    // 3. Validate scopes
-    if (!scopes.includes('auth_user')) {
-      return res.status(403).json({ error: 'Required scope not granted' });
+    // 3. Check the result (e.g. EXPIRED_CODE, USED_CODE, INVALID_CODE)
+    if (result.resultStatus !== 'S') {
+      return res.status(401).json({ error: result.resultCode });
     }
 
-    // 4. Create backend session
+    // 4. Create backend session (tokens stay on the server)
     const session = await createSession({
-      rebellUserId: userId,
-      scopesGranted: scopes,
-      expiresAt: Date.now() + expiresIn * 1000,
+      rebellUserId: customerId,
+      scopesGranted: REQUESTED_SCOPES, // the scopes your Mini App requested
+      accessToken,
+      refreshToken,
+      refreshTokenExpiresAt: Date.parse(refreshTokenExpiryTime),
+      expiresAt: Date.parse(accessTokenExpiryTime),
       miniAppId,
       deviceId
     });
@@ -238,25 +380,24 @@ def bootstrap_session():
         return jsonify({'error': 'Invalid authCode'}), 400
 
     try:
-        # 2. Exchange authCode with Rebell OpenAPI
-        rebell_response = rebell_client.post('/v1/miniapp/auth/token', {
-            'grantType': 'authorization_code',
-            'code': auth_code
+        # 2. Exchange authCode with Rebell OpenAPI (signed request)
+        rebell_response = rebell_client.post('/v1/authorizations/applyToken', {
+            'grantType': 'AUTHORIZATION_CODE',
+            'authCode': auth_code,
+            'extendInfo': json.dumps({'customerBelongsTo': SITE_NAME})
         })
 
-        user_id = rebell_response['userId']
-        scopes = rebell_response['scopes']
-        expires_in = rebell_response['expiresIn']
+        # 3. Check the result (e.g. EXPIRED_CODE, USED_CODE, INVALID_CODE)
+        if rebell_response['result']['resultStatus'] != 'S':
+            return jsonify({'error': rebell_response['result']['resultCode']}), 401
 
-        # 3. Validate scopes
-        if 'auth_user' not in scopes:
-            return jsonify({'error': 'Required scope not granted'}), 403
-
-        # 4. Create backend session
+        # 4. Create backend session (tokens stay on the server)
         session = create_session(
-            rebell_user_id=user_id,
-            scopes_granted=scopes,
-            expires_at=datetime.now() + timedelta(seconds=expires_in),
+            rebell_user_id=rebell_response['customerId'],
+            scopes_granted=REQUESTED_SCOPES,  # the scopes your Mini App requested
+            access_token=rebell_response['accessToken'],
+            refresh_token=rebell_response['refreshToken'],
+            expires_at=datetime.fromisoformat(rebell_response['accessTokenExpiryTime']),
             mini_app_id=mini_app_id,
             device_id=device_id
         )
@@ -281,10 +422,11 @@ Store a **backend session record** like:
 | Field | Description |
 |-------|-------------|
 | `sessionId` | Your internal session identifier |
-| `rebellUserId` | Stable user identifier from OpenAPI |
+| `rebellUserId` | Stable user identifier (`customerId` from applyToken) |
+| `accessToken` / `refreshToken` | Tokens from applyToken. Keep them server-side only |
 | `scopesGranted` | List of granted authorization scopes |
 | `issuedAt` | When the session was created |
-| `expiresAt` | When the session expires |
+| `expiresAt` | When the session expires (no later than `accessTokenExpiryTime`, unless you refresh the token) |
 | `miniAppId` | (Optional) Mini App identifier |
 | `deviceId` | (Optional) Device identifier |
 
@@ -425,7 +567,7 @@ sequenceDiagram
     Backend-->>MiniApp: 6. Return payment data
     MiniApp->>Rebell: 7. Invoke payment UI (JSAPI)
     User->>Rebell: 8. Confirm payment
-    Rebell->>Webhook: 9. Webhook PAYMENT_RESULT (signed)
+    Rebell->>Webhook: 9. notifyPayment (signed)
     Webhook->>Backend: 10. Mark order paid/failed
     MiniApp->>Backend: 11. UI refresh / status endpoint
     Backend-->>MiniApp: 12. Final state

@@ -89,7 +89,7 @@ sequenceDiagram
     User->>MerchantApp: Initiates payment
     MerchantApp->>MerchantBackend: Create payment request
     MerchantBackend->>Rebell: POST /v1/payments/linkPayCreate
-    Rebell->>MerchantBackend: redirectUrl + AppLinks + paymentId
+    Rebell->>MerchantBackend: redirectUrl + AppLinks + acquirementId
     MerchantBackend->>MerchantApp: AppLinks / redirect instructions
 
     alt Rebell App installed
@@ -106,7 +106,7 @@ sequenceDiagram
         Rebell->>Rebell: Mark payment failed
     end
 
-    Rebell->>MerchantBackend: Webhook: payment.succeeded / payment.failed
+    Rebell->>MerchantBackend: notifyPayment (paymentStatus SUCCESS / FAIL)
     User->>MerchantApp: Returns to merchant app (or timeout)
     MerchantApp->>MerchantBackend: Check payment status
     MerchantBackend->>Rebell: POST /v1/payments/inquiryPayment
@@ -138,72 +138,81 @@ Content-Type: application/json
 
 ### Request Body
 
+`POST /v1/payments/linkPayCreate` — see the [API reference](/openapis/v1/payments/linkPayCreate) for all fields.
+
 <ParamField path="productCode" type="string" required>
-  Payment product type assigned by Rebell
+  Fixed product code assigned by Rebell (exact value provided during the SIT stage): Mobile Website, e.g. `51051000101000100054`; Rebell App Cashier, e.g. `51051000101000100086`
 </ParamField>
 
-<ParamField path="paymentRequestId" type="string" required>
-  Merchant-generated unique ID (idempotency key). Must be unique per transaction.
-</ParamField>
-
-<ParamField path="paymentAmount" type="object" required>
-  Payment amount details
+<ParamField path="order" type="object" required>
+  Merchant order details
 
   <Expandable title="properties">
-    <ParamField path="currency" type="string" required>
-      Always "EUR"
+    <ParamField path="orderTitle" type="string" required>
+      Order description shown in the Rebell confirmation UI and transaction history (max 256)
     </ParamField>
 
-    <ParamField path="value" type="integer" required>
-      Amount in minor units (e.g., 499 → €4.99)
+    <ParamField path="merchantTransId" type="string" required>
+      Merchant transaction ID — the **idempotency key**, unique per transaction (max 64)
     </ParamField>
-  </Expandable>
-</ParamField>
 
-<ParamField path="order" type="object">
-  Order details
+    <ParamField path="orderAmount" type="object" required>
+      `{ "currency": "EUR", "value": "499" }` — `value` is a string in minor units (499 → €4.99)
+    </ParamField>
 
-  <Expandable title="properties">
-    <ParamField path="orderDescription" type="string">
-      Description shown in Rebell confirmation UI
+    <ParamField path="latitude" type="string" required>
+      Latitude of the transaction location
+    </ParamField>
+
+    <ParamField path="longitude" type="string" required>
+      Longitude of the transaction location
+    </ParamField>
+
+    <ParamField path="transactionAddress" type="string" required>
+      `city||street||postCode||countryShortName||country`
     </ParamField>
 
     <ParamField path="merchant.store.externalStoreId" type="string">
-      Store or branch ID for multi-store setups
+      Store or branch ID in the merchant system (required when `merchant.store` is sent)
     </ParamField>
   </Expandable>
 </ParamField>
 
-<ParamField path="settlementStrategy" type="object">
-  Settlement configuration
+<ParamField path="paymentNotifyUrl" type="string">
+  URL that receives the [payment notification](/openapis/v1/payments/notifyPayment)
+</ParamField>
 
-  <Expandable title="properties">
-    <ParamField path="settlementCurrency" type="string">
-      Settlement currency (e.g., "EUR")
-    </ParamField>
-  </Expandable>
+<ParamField path="paymentRedirectUrl" type="string">
+  URL opened (in the phone's default browser) after a successful payment
+</ParamField>
+
+<ParamField path="extendInfo" type="string">
+  JSON string, e.g. `{"channelSource":"MOBILE_H5"}` (`MERCHANT_APP` for a native app)
 </ParamField>
 
 **Example Request:**
 
 ```json
 {
-  "productCode": "51051000101000100040",
-  "paymentRequestId": "checkout-20240321-987",
-  "paymentAmount": {
-    "currency": "EUR",
-    "value": 499
-  },
+  "productCode": "51051000101000100054",
+  "paymentNotifyUrl": "https://merchant.example.com/webhooks/rebell",
+  "paymentRedirectUrl": "https://merchant.example.com/order/result",
+  "extendInfo": "{\"channelSource\":\"MOBILE_H5\"}",
   "order": {
-    "orderDescription": "Monthly subscription - Premium plan",
+    "orderTitle": "Monthly subscription - Premium plan",
+    "merchantTransId": "checkout-20240321-987",
+    "orderAmount": {
+      "currency": "EUR",
+      "value": "499"
+    },
+    "latitude": "45.46354358273707",
+    "longitude": "9.191480639624396",
+    "transactionAddress": "Torino||Corso Duca degli Abruzzi,24||10129||IT||Italy",
     "merchant": {
       "store": {
         "externalStoreId": "STORE-77"
       }
     }
-  },
-  "settlementStrategy": {
-    "settlementCurrency": "EUR"
   }
 }
 ```
@@ -211,39 +220,33 @@ Content-Type: application/json
 ### Response Parameters
 
 <ResponseField name="result" type="object" required>
-  Result details
+  Result details (`resultCode`, `resultStatus`, `resultMessage`)
+</ResponseField>
 
-  <Expandable title="properties">
-    <ResponseField name="resultCode" type="string">
-      Result code (SUCCESS, FAIL, etc.)
-    </ResponseField>
+<ResponseField name="merchantTransId" type="string" required>
+  Echo of the merchant transaction ID
+</ResponseField>
 
-    <ResponseField name="resultStatus" type="string">
-      Status indicator: "S" (success), "F" (fail)
-    </ResponseField>
-  </Expandable>
+<ResponseField name="acquirementId" type="string">
+  Rebell's unique ID of the payment order, used for inquiry and reconciliation
 </ResponseField>
 
 <ResponseField name="redirectUrl" type="string">
-  Deep link to open Rebell SuperApp directly
+  Payment URL. Returned if the merchant has signed the Rebell App Cashier contract
 </ResponseField>
 
 <ResponseField name="appLinks" type="object">
-  Platform-specific app link metadata
+  App link information for the merchant SDK. Returned if the merchant has signed the Rebell App Cashier contract
 
   <Expandable title="properties">
     <ResponseField name="android" type="object">
-      Android-specific link data including `applicationId`, `targetPath`, and `shortUrl`
+      `applicationId`, `targetPath`, `shortUrl` — returned if the merchant onboarded its Android app
     </ResponseField>
 
     <ResponseField name="ios" type="object">
-      iOS-specific link data including `bundleId`, `targetPath`, and `shortUrl`
+      `applicationId`, `targetPath`, `shortUrl` — returned if the merchant onboarded its iOS app
     </ResponseField>
   </Expandable>
-</ResponseField>
-
-<ResponseField name="paymentId" type="string">
-  Payment identifier to be used for inquiry or reconciliation
 </ResponseField>
 
 **Example Response:**
@@ -252,22 +255,24 @@ Content-Type: application/json
 {
   "result": {
     "resultCode": "SUCCESS",
-    "resultStatus": "S"
+    "resultStatus": "S",
+    "resultMessage": "Create Success"
   },
-  "redirectUrl": "rebell://pay?orderToken=abcedf123...",
+  "merchantTransId": "checkout-20240321-987",
+  "acquirementId": "20251124111212800100166473700277756",
+  "redirectUrl": "https://<rebell-cashier-host>/...",
   "appLinks": {
     "android": {
-      "applicationId": "com.rebell.superapp",
-      "targetPath": "pay",
-      "shortUrl": "https://app.rebell.com/p/abc123"
+      "applicationId": "<android-application-id>",
+      "targetPath": "<android-target-path>",
+      "shortUrl": "https://<rebell-short-link-host>/s/abc123"
     },
     "ios": {
-      "bundleId": "com.rebell.superapp",
-      "targetPath": "pay",
-      "shortUrl": "https://app.rebell.com/p/abc123"
+      "applicationId": "<ios-application-id>",
+      "targetPath": "<ios-target-path>",
+      "shortUrl": "https://<rebell-short-link-host>/s/abc123"
     }
-  },
-  "paymentId": "2024032100123456"
+  }
 }
 ```
 
@@ -357,8 +362,8 @@ Merchant frontend must implement a structured redirect strategy based on the use
 ### Merchant MUST
 
 <Checks>
-  - Generate a unique `paymentRequestId` per transaction
-  - Store the `paymentId` / `paymentRequestId` pair
+  - Generate a unique `merchantTransId` per transaction
+  - Store the `acquirementId` / `merchantTransId` pair
   - Redirect the user to Rebell **immediately** after receiving the link
   - Wait for webhook as the **source of truth**
   - Implement inquiry retry logic if webhook is delayed
@@ -369,7 +374,7 @@ Merchant frontend must implement a structured redirect strategy based on the use
 <Warning>
 **Critical Don'ts:**
 
-- ❌ Allow `paymentRequestId` reuse
+- ❌ Allow `merchantTransId` reuse
 - ❌ Embed private keys in frontend code
 - ❌ Infer payment status from redirect return URL only
 - ❌ Treat the initial Link Pay API response as final
@@ -413,7 +418,7 @@ Possible causes:
     **Cause:** Order in invalid or closed state
 
     **Recovery:**
-    - Generate a new `paymentRequestId`
+    - Generate a new `merchantTransId`
     - Ensure backend order lifecycle is correct
     - Verify order hasn't already been paid or canceled
   </Accordion>
@@ -440,7 +445,7 @@ Possible causes:
     **Cause:** Internal processing failure
 
     **Recovery:**
-    - Retry with the same `paymentRequestId` (idempotent)
+    - Retry with the same `merchantTransId` (idempotent)
     - If retries fail, wait and try again later
     - Contact support if issue persists
   </Accordion>
@@ -507,42 +512,49 @@ Create optimal experiences based on the user's context:
 Here's a complete implementation example:
 
 ```javascript Complete Flow Example
+// Acknowledge with result SUCCESS; any other resultCode makes Rebell retry
+const ACK = { result: { resultCode: 'SUCCESS', resultStatus: 'S', resultMessage: 'success' } };
+
 // Backend: Create Link Pay order
 app.post('/api/checkout/link-pay', async (req, res) => {
   const { orderId } = req.body;
   const order = await getOrder(orderId);
 
+  const merchantTransId = `checkout-${order.id}-${Date.now()}`;
+
   const response = await rebellAPI.linkPayCreate({
-    productCode: process.env.REBELL_PRODUCT_CODE,
-    paymentRequestId: `checkout-${order.id}-${Date.now()}`,
-    paymentAmount: {
-      currency: 'EUR',
-      value: order.totalCents
-    },
+    productCode: process.env.REBELL_PRODUCT_CODE, // e.g. 51051000101000100054
+    paymentNotifyUrl: process.env.WEBHOOK_URL,
+    paymentRedirectUrl: `https://merchant.example.com/orders/${order.id}`,
     order: {
-      orderDescription: order.description,
+      orderTitle: order.description,
+      merchantTransId,
+      orderAmount: {
+        currency: 'EUR',
+        value: String(order.totalCents)
+      },
+      latitude: process.env.STORE_LAT,
+      longitude: process.env.STORE_LNG,
+      transactionAddress: process.env.STORE_ADDRESS,
       merchant: {
         store: {
           externalStoreId: process.env.STORE_ID
         }
       }
-    },
-    settlementStrategy: {
-      settlementCurrency: 'EUR'
     }
   });
 
   // Store payment reference
   await updateOrder(order.id, {
-    paymentId: response.paymentId,
-    paymentRequestId: `checkout-${order.id}-${Date.now()}`,
+    acquirementId: response.acquirementId,
+    merchantTransId,
     status: 'pending_payment'
   });
 
   res.json({
     redirectUrl: response.redirectUrl,
     appLinks: response.appLinks,
-    paymentId: response.paymentId
+    acquirementId: response.acquirementId
   });
 });
 
@@ -600,16 +612,16 @@ app.post('/webhooks/rebell', async (req, res) => {
     return res.status(401).send('Invalid signature');
   }
 
-  const { paymentRequestId, result } = req.body;
+  const { paymentRequestId, paymentStatus } = req.body; // SUCCESS or FAIL
 
-  if (result.resultStatus === 'S') {
+  if (paymentStatus === 'SUCCESS') {
     await updateOrderByPaymentRequestId(paymentRequestId, { status: 'paid' });
     await fulfillOrder(paymentRequestId);
   } else {
     await updateOrderByPaymentRequestId(paymentRequestId, { status: 'failed' });
   }
 
-  res.status(200).send('OK');
+  res.status(200).json(ACK);
 });
 ```
 

@@ -7,6 +7,12 @@ description: Cancel a payment by paymentId or paymentRequestId.
 
 Cancels a payment when results are delayed or the merchant decides not to accept the order. Upon success, the full amount is refunded. At least one of `paymentId` or `paymentRequestId` must be provided — `paymentId` takes priority if both are given.
 
+<Warning>
+A payment cannot be cancelled after the merchant has initiated a capture, void or refund on it.
+</Warning>
+
+All monetary values are expressed in the smallest currency unit (euro cents): 150 EUR is sent as `15000`.
+
 ## Request Parameters
 
 <ParamField body="paymentId" type="string">
@@ -43,6 +49,14 @@ Cancels a payment when results are delayed or the merchant decides not to accept
   Actual time when the cancellation completed, in ISO 8601 format.
 </ResponseField>
 
+## Result Handling
+
+| resultStatus | Meaning |
+|--------------|---------|
+| `S` | Cancellation succeeded (`resultCode` = `SUCCESS`); `cancelTime` is returned |
+| `U` | Cancellation result unknown (`UNKNOWN_EXCEPTION`). Retry the cancel or check the payment with [inquiryPayment](/openapis/v1/payments/inquiryPayment) |
+| `F` | Cancellation failed; see the result code below |
+
 ## Result Codes
 
 | resultStatus | resultCode | Description |
@@ -64,3 +78,31 @@ Cancels a payment when results are delayed or the merchant decides not to accept
 | `F` | `PARTNER_STATUS_ABNORMAL` | Partner account status is abnormal |
 | `F` | `PARTNER_BALANCE_NOT_ENOUGH` | Insufficient partner balance |
 | `U` | `UNKNOWN_EXCEPTION` | Unknown error occurred |
+
+## Sample
+
+### Request
+
+```json
+{
+  "paymentId": "2023120611121280010016600090000xxxx",
+  "paymentRequestId": "202331231313123123"
+}
+```
+
+If both are provided, `paymentId` is used and `paymentRequestId` is ignored.
+
+### Response
+
+```json
+{
+  "result": {
+    "resultCode": "SUCCESS",
+    "resultStatus": "S",
+    "resultMessage": "Success."
+  },
+  "paymentId": "2023120611121280010016600090000xxxx",
+  "paymentRequestId": "202331231313123123",
+  "cancelTime": "2023-06-08T12:12:12+01:00"
+}
+```

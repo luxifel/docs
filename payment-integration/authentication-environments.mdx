@@ -151,7 +151,7 @@ Follow these three steps to generate a valid signature:
 
     ```
     POST /v1/payments/createQrOrder
-    2022091495540562874792.2024-01-10T12:22:30Z.{"paymentAmount":{"currency":"EUR","value":1250},...}
+    2022091495540562874792.2024-01-10T12:22:30Z.{"bizType":"ORDER_CODE","productCode":"51051000101000100048","codeType":"CGCP","order":{"orderTitle":"Coffee","merchantTransId":"order-123","orderAmount":{"currency":"EUR","value":"1250"},...}}
     ```
   </Step>
 
@@ -177,7 +177,7 @@ Follow these three steps to generate a valid signature:
       const sign = crypto.createSign('RSA-SHA256');
       sign.update(signingString);
 
-      const signature = sign.sign(privateKey, 'base64url');
+      const signature = encodeURIComponent(sign.sign(privateKey, 'base64'));
       return signature;
     }
     ```
@@ -185,6 +185,7 @@ Follow these three steps to generate a valid signature:
     ```java Java
     import java.security.*;
     import java.util.Base64;
+import java.net.URLEncoder;
 
     public String signRequest(String method, String path, String clientId,
                                String requestTime, String body) throws Exception {
@@ -196,7 +197,7 @@ Follow these three steps to generate a valid signature:
         signature.update(signingString.getBytes("UTF-8"));
 
         byte[] signedBytes = signature.sign();
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(signedBytes);
+        return URLEncoder.encode(Base64.getEncoder().encodeToString(signedBytes), StandardCharsets.UTF_8);
     }
     ```
 
@@ -204,6 +205,7 @@ Follow these three steps to generate a valid signature:
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import padding
     import base64
+    from urllib.parse import quote, unquote
 
     def sign_request(method, path, client_id, request_time, body):
         signing_string = f"{method} {path}\n{client_id}.{request_time}.{body}"
@@ -219,7 +221,7 @@ Follow these three steps to generate a valid signature:
             hashes.SHA256()
         )
 
-        return base64.urlsafe_b64encode(signature).decode('utf-8').rstrip('=')
+        return quote(base64.b64encode(signature).decode('utf-8'), safe='')
     ```
 
     </CodeGroup>
@@ -229,7 +231,7 @@ Follow these three steps to generate a valid signature:
     Format the signature header as:
 
     ```
-    Signature: algorithm=SHA256withRSA, keyVersion=<n>, signature=<base64url>
+    Signature: algorithm=SHA256withRSA, keyVersion=<n>, signature=<base64UrlEncode(signature)>
     ```
 
     **Example:**
@@ -239,7 +241,7 @@ Follow these three steps to generate a valid signature:
     ```
 
     **Important notes:**
-    - Signature is base64url-encoded (not standard base64)
+    - Signature is base64UrlEncode-d: standard Base64, then URL-encoded (not the RFC 4648 base64url alphabet)
     - Newlines must not be inserted in the signature payload
     - Ensure all JSON fields are serialized consistently
   </Step>
@@ -262,10 +264,13 @@ Content-Type: application/json
   "paymentAuthCode": "2810120202624...",
   "paymentAmount": {
     "currency": "EUR",
-    "value": 1250
+    "value": "1250"
   },
   "order": {
-    "orderDescription": "Coffee"
+    "orderDescription": "Coffee",
+    "latitude": "45.0703",
+    "longitude": "7.6869",
+    "transactionAddress": "Torino||Corso Duca degli Abruzzi,24||10129||IT||Italy"
   }
 }
 ```
@@ -396,7 +401,7 @@ Common signature validation errors and solutions:
     - Verify signing string format (HTTP method, path, Client-Id, timestamp, body)
     - Ensure JSON serialization is consistent (no extra whitespace)
     - Check that you're using the correct private key
-    - Verify base64url encoding (not standard base64)
+    - Verify the signature is standard Base64 followed by URL encoding (base64UrlEncode)
   </Accordion>
 
   <Accordion title="Timestamp Out of Range">

@@ -5,18 +5,24 @@ description: Callback endpoint for receiving contract status update notification
 
 `POST /v1/authorizations/contractStatusNotify`
 
-A notification endpoint implemented by the merchant. The Rebell A+ backend sends contract cancellation notifications to the merchant backend when a contract status changes.
+A notification endpoint **implemented by the merchant**. Rebell sends a notification to the merchant backend when an agreement payment contract changes status (for example, when it is cancelled).
+
+The URL is the `contractStatusNotifyUrl` provided by the merchant when the agreement payment contract is signed (see [Prepare](/openapis/v1/authorizations/prepare)). If no URL is configured, Rebell does not send notifications.
+
+<Info>
+Handle repeated notifications idempotently using `accessToken` (see [Idempotency](/openapis/idempotency)).
+</Info>
 
 ## Request Parameters
 
 <ParamField body="accessToken" type="string" required>
-  The access token associated with the contract. No special characters (`@`, `#`, `?`).
+  The access token of the agreement payment contract, obtained via [applyToken](/openapis/v1/authorizations/applyToken). No special characters (`@`, `#`, `?`).
 
   **Max length**: 128 characters
 </ParamField>
 
 <ParamField body="contractStatus" type="string" required>
-  The updated contract status. Example value: `INVALID`
+  The updated contract status. `INVALID`: the contract is no longer valid.
 </ParamField>
 
 <ParamField body="modifyTime" type="string">
@@ -28,3 +34,46 @@ A notification endpoint implemented by the merchant. The Rebell A+ backend sends
 <ResponseField name="result" type="object" required>
   Standard result object with `resultCode`, `resultStatus`, `resultMessage`
 </ResponseField>
+
+Return `resultStatus` = `S` (`SUCCESS`) to acknowledge the notification.
+
+## Contract Cancellation Flows
+
+<Tabs>
+  <Tab title="Cancelled by the user">
+    1. The user cancels the contract in the Rebell app's contract management.
+    2. Rebell cancels the token.
+    3. Rebell sends this notification to the merchant backend, which marks the user's agreement `accessToken` as invalid.
+    4. The Rebell app confirms the cancellation, and Rebell sends the user a cancellation message.
+  </Tab>
+  <Tab title="Cancelled by the merchant">
+    1. The merchant backend calls [cancelToken](/openapis/v1/authorizations/cancelToken).
+    2. Rebell returns the result; the merchant backend marks the user's agreement `accessToken` as invalid.
+    3. Rebell also notifies the merchant backend asynchronously through this endpoint.
+    4. Rebell sends the user a cancellation message.
+  </Tab>
+</Tabs>
+
+## Sample
+
+### Request
+
+```json
+{
+  "accessToken": "305XST2CSG0N4P0xxxxxxxxxx",
+  "contractStatus": "INVALID",
+  "modifyTime": "1749634508"
+}
+```
+
+### Response
+
+```json
+{
+  "result": {
+    "resultCode": "SUCCESS",
+    "resultStatus": "S",
+    "resultMessage": "success"
+  }
+}
+```

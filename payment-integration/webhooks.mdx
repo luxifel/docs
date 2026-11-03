@@ -51,19 +51,15 @@ A typical payment webhook payload:
 
 ```json
 {
-  "eventType": "PAYMENT_RESULT",
   "paymentId": "2024032100123456",
   "paymentRequestId": "checkout-20240321-987",
   "paymentStatus": "SUCCESS",
   "paymentAmount": {
     "currency": "EUR",
-    "value": 499
+    "value": "499"
   },
   "paymentTime": "2024-03-21T10:15:33Z",
-  "failureReason": null,
-  "merchantData": {
-    "externalStoreId": "STORE-77"
-  }
+  "paymentCreateTime": "2024-03-21T10:14:02Z"
 }
 ```
 
@@ -71,14 +67,14 @@ A typical payment webhook payload:
 
 | Field | Description |
 |-------|-------------|
-| `eventType` | Type of event (e.g., `PAYMENT_RESULT`) |
 | `paymentId` | Rebell payment identifier |
-| `paymentRequestId` | Merchant's original request/order ID |
+| `paymentRequestId` | Merchant's original request ID (`paymentRequestId`, or `merchantTransId` for QR Order / Link Pay) |
 | `paymentStatus` | `SUCCESS` or `FAIL` |
-| `paymentAmount` | Payment amount and currency |
-| `paymentTime` | Timestamp of finalization (ISO 8601) |
-| `failureReason` | Reason for failure (if any) |
-| `merchantData` | Optional merchant-related fields (store, terminal, etc.) |
+| `paymentAmount` | Payment amount and currency (`value` is a string in minor units) |
+| `paymentTime` | Payment success time (ISO 8601) |
+| `paymentCreateTime` | Payment creation time (ISO 8601) |
+
+See [notifyPayment](/openapis/v1/payments/notifyPayment) for the full specification.
 
 ## Webhook Signature Verification
 
@@ -95,7 +91,7 @@ Webhook requests include:
 ### Signature Header Format
 
 ```
-Signature: algorithm=SHA256withRSA, keyVersion=<n>, signature=<base64url>
+Signature: algorithm=SHA256withRSA, keyVersion=<n>, signature=<base64UrlEncode(signature)>
 ```
 
 ### Verification Steps
@@ -150,6 +146,7 @@ const crypto = require('crypto');
 
 function verifyWebhookSignature(req, rebellPublicKey) {
   const requestTime = req.headers['request-time'];
+  const clientId = req.headers['client-id'];
   const signatureHeader = req.headers['signature'];
   const rawBody = req.rawBody; // Ensure you capture raw body
 
@@ -164,13 +161,13 @@ function verifyWebhookSignature(req, rebellPublicKey) {
 
   // Rebuild signing string
   const webhookPath = '/rebell/webhook';
-  const signingString = `POST ${webhookPath}\n${requestTime}.${rawBody}`;
+  const signingString = `POST ${webhookPath}\n${clientId}.${requestTime}.${rawBody}`;
 
   // Verify signature
   const verifier = crypto.createVerify('SHA256');
   verifier.update(signingString);
 
-  const signatureBuffer = Buffer.from(signature, 'base64url');
+  const signatureBuffer = Buffer.from(decodeURIComponent(signature), 'base64');
   const isValid = verifier.verify(rebellPublicKey, signatureBuffer);
 
   // Validate timestamp (10-minute window)
@@ -184,6 +181,7 @@ function verifyWebhookSignature(req, rebellPublicKey) {
 
 ```python Python
 import base64
+from urllib.parse import quote, unquote
 import hashlib
 from datetime import datetime, timedelta
 from cryptography.hazmat.primitives import hashes, serialization
@@ -191,23 +189,24 @@ from cryptography.hazmat.primitives.asymmetric import padding
 
 def verify_webhook_signature(request, rebell_public_key_pem):
     request_time = request.headers.get('Request-Time')
+    client_id = request.headers.get('Client-Id')
     signature_header = request.headers.get('Signature')
     raw_body = request.data.decode('utf-8')
 
     # Parse signature header
-    sig_parts = dict(part.split('=') for part in signature_header.split(', '))
+    sig_parts = dict(part.split('=', 1) for part in signature_header.split(', '))
     signature = sig_parts['signature']
 
     # Rebuild signing string
     webhook_path = '/rebell/webhook'
-    signing_string = f"POST {webhook_path}\n{request_time}.{raw_body}"
+    signing_string = f"POST {webhook_path}\n{client_id}.{request_time}.{raw_body}"
 
     # Load public key
     public_key = serialization.load_pem_public_key(rebell_public_key_pem.encode())
 
     # Verify signature
     try:
-        signature_bytes = base64.urlsafe_b64decode(signature)
+        signature_bytes = base64.b64decode(unquote(signature))
         public_key.verify(
             signature_bytes,
             signing_string.encode(),
@@ -240,7 +239,7 @@ sequenceDiagram
 
     Note over Rebell: Payment processed asynchronously
 
-    Rebell->>MerchantBackend: Webhook PAYMENT_RESULT (SUCCESS/FAIL)
+    Rebell->>MerchantBackend: notifyPayment (paymentStatus SUCCESS/FAIL)
     MerchantBackend->>MerchantPOSorApp: Update order status
 
     opt Webhook delayed
@@ -283,7 +282,8 @@ Merchant webhook handlers **MUST** be idempotent:
 
 | Scenario | Response | Rebell Behavior |
 |----------|----------|-----------------|
-| Successful processing | HTTP 200 OK | No retry |
+| Successful processing | HTTP 200 with body `{"result":{"resultCode":"SUCCESS","resultStatus":"S","resultMessage":"success"}}` | No retry |
+| Any other `result.resultCode` | HTTP 200 with a non-`SUCCESS` result | Will retry |
 | Temporary error (DB lock, transient) | HTTP 5xx | Will retry |
 | Invalid signature | HTTP 400/401 | Will retry |
 | Permanent error | HTTP 4xx | May retry |
@@ -298,15 +298,16 @@ Ensure your webhook endpoint responds quickly (under 2 seconds). Defer heavy pro
 
 Rebell will retry webhook deliveries when:
 
+- The response does not contain `result.resultCode` = `SUCCESS`
 - HTTP status is not 2xx
-- Connection fails
+- The call times out or the connection fails
 - TLS error occurs
 
 **Typical retry strategy:**
 
 - Exponential backoff between retries
 - Limited number of retries (e.g., over 24 hours)
-- Retries stop once a 2xx response is received
+- Retries stop once a response with `result.resultCode` = `SUCCESS` is received
 
 **Merchants should:**
 
@@ -322,6 +323,9 @@ Rebell will retry webhook deliveries when:
 <CodeGroup>
 
 ```javascript Node.js / Express
+// Acknowledge with result SUCCESS; any other resultCode makes Rebell retry
+const ACK = { result: { resultCode: 'SUCCESS', resultStatus: 'S', resultMessage: 'success' } };
+
 const express = require('express');
 const app = express();
 
@@ -341,17 +345,15 @@ app.post('/webhooks/rebell', async (req, res) => {
 
   // 2. Parse payload
   const {
-    eventType,
     paymentId,
     paymentRequestId,
     paymentStatus,
     paymentAmount,
-    paymentTime,
-    failureReason
+    paymentTime
   } = req.body;
 
-  // 3. Handle event type
-  if (eventType === 'PAYMENT_RESULT') {
+  // 3. Handle the final payment result (notifyPayment)
+  if (paymentStatus === 'SUCCESS' || paymentStatus === 'FAIL') {
     try {
       // Find existing payment/order
       const order = await db.orders.findOne({
@@ -360,13 +362,13 @@ app.post('/webhooks/rebell', async (req, res) => {
 
       if (!order) {
         console.error(`Order not found for paymentId: ${paymentId}`);
-        return res.status(200).send('OK'); // Don't retry for unknown orders
+        return res.status(200).json(ACK); // Don't retry for unknown orders
       }
 
       // Idempotency check - already processed?
       if (order.status === 'paid' || order.status === 'failed') {
         console.log(`Duplicate webhook for paymentId: ${paymentId}, ignoring`);
-        return res.status(200).send('OK');
+        return res.status(200).json(ACK);
       }
 
       // Update order status
@@ -387,16 +389,15 @@ app.post('/webhooks/rebell', async (req, res) => {
       } else {
         await db.orders.update(
           {
-            status: 'failed',
-            failureReason
+            status: 'failed'
           },
           { where: { paymentId } }
         );
 
-        console.log(`Payment FAILED for order: ${order.id}, reason: ${failureReason}`);
+        console.log(`Payment FAILED for order: ${order.id}`);
       }
 
-      return res.status(200).send('OK');
+      return res.status(200).json(ACK);
 
     } catch (error) {
       console.error('Webhook processing error:', error);
@@ -404,14 +405,17 @@ app.post('/webhooks/rebell', async (req, res) => {
     }
   }
 
-  // Unknown event type - acknowledge anyway
-  res.status(200).send('OK');
+  // Unexpected payload - acknowledge anyway
+  res.status(200).json(ACK);
 });
 ```
 
 ```python Python / Flask
 from flask import Flask, request, jsonify
 import json
+
+# Acknowledge with result SUCCESS; any other resultCode makes Rebell retry
+ACK = {'result': {'resultCode': 'SUCCESS', 'resultStatus': 'S', 'resultMessage': 'success'}}
 
 app = Flask(__name__)
 
@@ -424,28 +428,26 @@ def handle_webhook():
 
     # 2. Parse payload
     payload = request.get_json()
-    event_type = payload.get('eventType')
     payment_id = payload.get('paymentId')
     payment_request_id = payload.get('paymentRequestId')
     payment_status = payload.get('paymentStatus')
     payment_amount = payload.get('paymentAmount')
     payment_time = payload.get('paymentTime')
-    failure_reason = payload.get('failureReason')
 
-    # 3. Handle event type
-    if event_type == 'PAYMENT_RESULT':
+    # 3. Handle the final payment result (notifyPayment)
+    if payment_status in ('SUCCESS', 'FAIL'):
         try:
             # Find existing order
             order = Order.query.filter_by(payment_id=payment_id).first()
 
             if not order:
                 app.logger.error(f'Order not found for paymentId: {payment_id}')
-                return 'OK', 200  # Don't retry for unknown orders
+                return jsonify(ACK), 200  # Don't retry for unknown orders
 
             # Idempotency check
             if order.status in ['paid', 'failed']:
                 app.logger.info(f'Duplicate webhook for paymentId: {payment_id}')
-                return 'OK', 200
+                return jsonify(ACK), 200
 
             # Update order status
             if payment_status == 'SUCCESS':
@@ -460,18 +462,17 @@ def handle_webhook():
                 app.logger.info(f'Payment SUCCESS for order: {order.id}')
             else:
                 order.status = 'failed'
-                order.failure_reason = failure_reason
                 db.session.commit()
 
                 app.logger.info(f'Payment FAILED for order: {order.id}')
 
-            return 'OK', 200
+            return jsonify(ACK), 200
 
         except Exception as e:
             app.logger.error(f'Webhook processing error: {e}')
             return 'Internal error', 500  # Trigger retry
 
-    return 'OK', 200
+    return jsonify(ACK), 200
 ```
 
 </CodeGroup>
@@ -511,11 +512,7 @@ Actions to take:
 <Error>
 **Payment failed**
 
-Common failure reasons:
-- `USER_REJECTED` - User canceled the payment
-- `INSUFFICIENT_BALANCE` - Not enough funds
-- `PAYMENT_EXPIRED` - Payment timed out
-- `RISK_REJECTED` - Failed risk/AML checks
+The notification carries only `paymentStatus` `FAIL` (no reason code). Typical causes: the user cancelled or did not complete the payment, the order was closed or expired, the amount exceeded the user's limits, or risk control rejected it.
 
 **Merchant should:**
 - Mark order as NOT PAID

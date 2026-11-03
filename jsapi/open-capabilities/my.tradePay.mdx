@@ -3,16 +3,24 @@ title: my.tradePay
 description: Trigger the payment UI for a transaction.
 ---
 
-Invoke the Rebell payment UI to complete a payment flow.
+Start a payment transaction: the Mini Program opens the Rebell payment page, the user confirms the order (payee and amount) and pays, and Rebell shows the payment result and returns the user to the Mini Program.
+
+The `paymentUrl` is created by your backend:
+- `redirectActionForm.redirectUrl` returned by [`/v1/payments/pay`](/openapis/v1/payments/pay) (`resultStatus` = `A`), or
+- `cashierRedirectUrl` received on [`/v1/payments/notifyCashierUrl`](/openapis/v1/payments/notifyCashierUrl) (agreement pay).
 
 ## Parameters
 
 | Property | Type | Required | Description |
 |----------|------|----------|-------------|
-| paymentUrl | String | Yes | Full cashier URL returned by the backend |
+| paymentUrl | String | Yes | URL of the payment (cashier) page, as returned by the backend |
 | success | Function | No | Callback with payment result |
 | fail | Function | No | Callback on failure |
 | complete | Function | No | Callback that always executes |
+
+<Note>
+The generic Mini Program `my.tradePay` API also accepts `tradeNO` (max 64 characters) or `orderStr` as alternative ways to start a payment, depending on the host app's payment service. Rebell payment OpenAPIs return a cashier URL, so Rebell Mini Programs use `paymentUrl`. Pass only one of these parameters.
+</Note>
 
 ## Success Callback
 
@@ -24,12 +32,12 @@ Invoke the Rebell payment UI to complete a payment flow.
 
 | Code | Meaning | Action |
 |------|---------|--------|
-| `9000` | Payment appears successful | Poll backend for confirmation |
-| `8000` | Transaction in progress | Poll backend for final status |
-| `6001` | User cancelled | Allow retry |
-| `6002` | Network error | Retry or poll status |
-| `6004` | Outcome uncertain — may have succeeded | Poll backend before retrying |
+| `9000` | Payment is successful | Confirm on the backend (webhook or inquiry) before updating business state |
+| `8000` | Trade is processing | Poll backend for final status |
 | `4000` | Payment failed | Check backend status |
+| `6001` | User cancelled the payment | Allow retry |
+| `6002` | Network exception | Retry or poll status |
+| `6004` | Unknown payment result, may be successful | Poll backend before retrying |
 
 ## Code Example
 

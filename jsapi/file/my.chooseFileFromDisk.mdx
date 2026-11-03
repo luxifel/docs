@@ -10,7 +10,7 @@ Open file picker to select a file from device storage.
 | Property | Type | Required | Description |
 |----------|------|----------|-------------|
 | success | Function | No | Callback with file path |
-| fail | Function | No | Callback on failure |
+| fail | Function | No | Callback on failure. Receives `error` (Number) and `errorMessage` (String) |
 | complete | Function | No | Callback that always executes |
 
 ## Success Callback
@@ -29,6 +29,13 @@ Open file picker to select a file from device storage.
 | 16 | The user denies the permission to read the storage | Android only |
 | 17 | No permission to read the storage | Android only |
 | 18 | Choosing large file is not supported | |
+
+- **16**: the user denied the storage permission for the current request.
+- **17**: the user previously denied the permission and chose not to be asked again, so no permission dialog can appear. Call [my.showAuthGuide](/jsapi/device/permission-guide/my.showAuthGuide) to guide the user to grant it.
+
+<Note>
+The file size is limited to **50 MB**. Larger files return error `18`.
+</Note>
 
 ## Code Example
 

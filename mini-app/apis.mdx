@@ -235,6 +235,15 @@ They are used to:
 OpenAPI calls **must never** be made directly from Mini App code.
 </Warning>
 
+### Capabilities
+
+A **capability** is a set of JSAPIs and OpenAPIs that work together to implement a function. For example, the payment capability combines the [`my.tradePay`](/jsapi/open-capabilities/my.tradePay) JSAPI with the [`/v1/payments/pay`](/openapis/v1/payments/pay) and [`/v1/payments/notifyPayment`](/openapis/v1/payments/notifyPayment) OpenAPIs. JSAPIs are available by default in the Mini Program container; OpenAPIs are called by the merchant (or ISV) backend. Available capabilities include:
+
+- **User information**: see [User Authorization](/mini-app/backend-authentication#user-authorization)
+- **Payment**: see [Payments in Mini Apps](/mini-app/payments)
+
+Additional features can be managed for each Mini Program in the workspace of the Mini Program Platform (**Features** tab).
+
 ### Common OpenAPI Categories
 
 <Tabs>
@@ -242,13 +251,14 @@ OpenAPI calls **must never** be made directly from Mini App code.
     Exchange authorization codes for user context:
 
     ```javascript
-    // Backend: Exchange authCode for user info
-    const response = await rebellClient.post('/v1/miniapp/auth/token', {
-      grantType: 'authorization_code',
-      code: authCode
+    // Backend: Exchange authCode for an access token
+    const response = await rebellClient.post('/v1/authorizations/applyToken', {
+      grantType: 'AUTHORIZATION_CODE',
+      authCode,
+      extendInfo: JSON.stringify({ customerBelongsTo: SITE_NAME })
     });
 
-    const { userId, accessToken, scopes } = response.data;
+    const { customerId, accessToken, accessTokenExpiryTime, refreshToken } = response.data;
     ```
   </Tab>
 
@@ -256,12 +266,12 @@ OpenAPI calls **must never** be made directly from Mini App code.
     Retrieve authorized user information:
 
     ```javascript
-    // Backend: Get user profile (requires scope)
-    const response = await rebellClient.post('/v1/miniapp/user/info', {
-      accessToken: accessToken
+    // Backend: Get user information (limited to the granted scopes)
+    const response = await rebellClient.post('/v1/users/inquiryUserInfo', {
+      accessToken
     });
 
-    const { userId, nickname, avatar } = response.data;
+    const { userId, nickName, avatar } = response.data.userInfo;
     ```
   </Tab>
 
@@ -269,20 +279,22 @@ OpenAPI calls **must never** be made directly from Mini App code.
     Create payments for Mini App flows:
 
     ```javascript
-    // Backend: Create payment
-    const response = await rebellClient.post('/v1/payments/linkPayCreate', {
+    // Backend: Create payment (Mini App direct pay)
+    const response = await rebellClient.post('/v1/payments/pay', {
+      productCode: '51051000101000000011',
       paymentRequestId: generateUniqueId(),
+      paymentAmount: { value: '1000', currency: 'EUR' },
       order: {
         orderDescription: 'Product purchase',
-        orderAmount: {
-          value: '1000',
-          currency: 'EUR'
-        }
+        env: { terminalType: 'APP', osType: 'IOS' }
       },
-      paymentNotifyUrl: 'https://merchant.com/webhooks/payment'
+      paymentNotifyUrl: 'https://merchant.com/webhooks/payment',
+      extendInfo: JSON.stringify({ channelSource: 'MERCHANT_MP' })
     });
 
-    const { paymentId, paymentUrl } = response.data;
+    // resultStatus 'A': pass redirectUrl to my.tradePay as paymentUrl
+    const { paymentId, redirectActionForm } = response.data;
+    const paymentUrl = redirectActionForm.redirectUrl;
     ```
   </Tab>
 </Tabs>

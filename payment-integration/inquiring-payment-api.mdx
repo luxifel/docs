@@ -52,7 +52,7 @@ Inquiry **MUST NOT** be used as a substitute for webhooks. Webhooks remain the *
   </Step>
 
   <Step title="Poll at Intervals">
-    Merchant calls Inquiry every 3-5 seconds, up to a defined timeout window
+    Merchant calls Inquiry every 5 seconds, for up to 1 minute
   </Step>
 
   <Step title="Receive Status">
@@ -79,7 +79,7 @@ sequenceDiagram
     MerchantBackend->>Rebell: retailPay / createQrOrder / linkPayCreate
     Rebell->>MerchantBackend: PROCESSING (with paymentId)
 
-    loop Every 3-5 seconds
+    loop Every 5 seconds (up to 1 minute)
         MerchantBackend->>Rebell: POST /v1/payments/inquiryPayment
         Rebell->>MerchantBackend: paymentStatus (P/S/F)
     end
@@ -109,13 +109,17 @@ Content-Type: application/json
 
 ### Request Body
 
-<ParamField path="paymentId" type="string" required>
-  The payment identifier returned during initial payment creation
+<ParamField path="paymentId" type="string">
+  The payment identifier returned by Rebell (`paymentId`, or `acquirementId` for QR Order / Link Pay)
 </ParamField>
 
 <ParamField path="paymentRequestId" type="string">
-  Merchant's internal order ID (recommended for validation)
+  The merchant's request ID (`paymentRequestId`, or `merchantTransId` for QR Order / Link Pay)
 </ParamField>
+
+<Note>
+Provide at least one of the two. If both are provided, `paymentId` takes priority and `paymentRequestId` is ignored.
+</Note>
 
 **Example Request:**
 
@@ -158,8 +162,8 @@ Content-Type: application/json
       Currency code (e.g., "EUR")
     </ResponseField>
 
-    <ResponseField name="value" type="integer">
-      Amount in minor units
+    <ResponseField name="value" type="string">
+      Amount in minor units (e.g. `"499"`)
     </ResponseField>
   </Expandable>
 </ResponseField>
@@ -168,8 +172,8 @@ Content-Type: application/json
   ISO 8601 timestamp of when payment was completed (present on SUCCESS)
 </ResponseField>
 
-<ResponseField name="failureReason" type="string">
-  Reason for payment failure (present on FAIL)
+<ResponseField name="extendInfo" type="string">
+  JSON string with `nickName` and `avatarUrl` (when available)
 </ResponseField>
 
 **Response Examples:**
@@ -186,7 +190,7 @@ Content-Type: application/json
   "paymentId": "2024032100123456",
   "paymentAmount": {
     "currency": "EUR",
-    "value": 499
+    "value": "499"
   },
   "paymentTime": "2024-03-21T10:15:33Z"
 }
@@ -210,8 +214,7 @@ Content-Type: application/json
     "resultStatus": "S"
   },
   "paymentStatus": "FAIL",
-  "paymentId": "2024032100123456",
-  "failureReason": "USER_REJECTED"
+  "paymentId": "2024032100123456"
 }
 ```
 
@@ -265,8 +268,8 @@ Common causes:
 **Payment pending - continue polling**
 
 **Merchant SHOULD:**
-- Continue polling every 3-5 seconds
-- Stop after a maximum of 30-45 seconds
+- Continue polling every 5 seconds
+- Stop after a maximum of 1 minute
 - Display pending UI to user
 - Wait for webhook if user is still active
 </Warning>
@@ -286,8 +289,8 @@ Here's a recommended polling implementation:
 
 ```javascript Polling Logic
 async function pollPaymentStatus(paymentId, paymentRequestId) {
-  const MAX_ATTEMPTS = 10;        // 30-45 seconds total
-  const POLL_INTERVAL = 3000;     // 3 seconds between polls
+  const MAX_ATTEMPTS = 12;        // 1 minute total
+  const POLL_INTERVAL = 5000;     // 5 seconds between polls
   let attempts = 0;
 
   while (attempts < MAX_ATTEMPTS) {
@@ -295,6 +298,14 @@ async function pollPaymentStatus(paymentId, paymentRequestId) {
       paymentId,
       paymentRequestId
     });
+
+    if (response.result.resultStatus === 'F') {
+      // ORDER_NOT_EXIST: the payment was not accepted, treat as failed
+      if (response.result.resultCode === 'ORDER_NOT_EXIST') {
+        return { status: 'failed', reason: 'ORDER_NOT_EXIST' };
+      }
+      return { status: 'manual_check', reason: response.result.resultCode };
+    }
 
     switch (response.paymentStatus) {
       case 'SUCCESS':
@@ -307,10 +318,11 @@ async function pollPaymentStatus(paymentId, paymentRequestId) {
       case 'FAIL':
         return {
           status: 'failed',
-          reason: response.failureReason
+          reason: 'FAIL'
         };
 
       case 'PROCESSING':
+      default: // also covers resultStatus 'U' (retry)
         // Continue polling
         attempts++;
         await new Promise(resolve => setTimeout(resolve, POLL_INTERVAL));
@@ -329,8 +341,8 @@ async function pollPaymentStatus(paymentId, paymentRequestId) {
 ## Error Scenarios & Recovery
 
 <AccordionGroup>
-  <Accordion title="PAYMENT_NOT_FOUND">
-    **Cause:** Inquiry called with invalid or unknown `paymentId`
+  <Accordion title="ORDER_NOT_EXIST">
+    **Cause:** Inquiry called with an invalid or unknown `paymentId` / `paymentRequestId`, or the payment was never accepted (then treat it as failed)
 
     **Recovery:**
     - Check mapping between `paymentRequestId` and `paymentId`
@@ -360,8 +372,8 @@ async function pollPaymentStatus(paymentId, paymentRequestId) {
     **Cause:** Inquiry called too frequently
 
     **Recovery:**
-    - Limit polling interval to **minimum 3 seconds**
-    - Never exceed 10-15 attempts per transaction
+    - Poll at most once every **5 seconds**
+    - Stop after 1 minute (about 12 attempts) per transaction
     - Implement exponential backoff if needed
   </Accordion>
 </AccordionGroup>
@@ -388,7 +400,7 @@ async function pollPaymentStatus(paymentId, paymentRequestId) {
 
     - Display "Waiting for confirmation..." for `PROCESSING`
     - Auto-refresh UI on `SUCCESS` or `FAIL`
-    - Do not block cashiers with long waits (max 30-45 seconds)
+    - Do not block cashiers with long waits (max 1 minute of polling)
     - If timeout occurs, show: "We are verifying your payment. Please wait or try again."
     - Provide manual "Check Status" button for retries
   </Tab>
@@ -439,16 +451,14 @@ app.post('/api/payments/:paymentId/status', async (req, res) => {
       });
     } else if (response.paymentStatus === 'FAIL') {
       await updateOrder(order.id, {
-        status: 'failed',
-        failureReason: response.failureReason
+        status: 'failed'
       });
     }
 
     res.json({
       status: response.paymentStatus.toLowerCase(),
       paymentId: response.paymentId,
-      ...(response.paymentAmount && { amount: response.paymentAmount }),
-      ...(response.failureReason && { reason: response.failureReason })
+      ...(response.paymentAmount && { amount: response.paymentAmount })
     });
   } catch (error) {
     console.error('Inquiry failed:', error);
@@ -498,7 +508,7 @@ Test these scenarios in sandbox before going live:
   - Inquiry returns PROCESSING then SUCCESS after polling
   - Inquiry returns PROCESSING then FAIL after polling
   - Polling timeout handling (PROCESSING for too long)
-  - PAYMENT_NOT_FOUND error handling
+  - ORDER_NOT_EXIST error handling
   - ACCESS_DENIED error handling
   - Rate limiting (REQUEST_TRAFFIC_EXCEED_LIMIT)
   - Webhook arrives before polling completes

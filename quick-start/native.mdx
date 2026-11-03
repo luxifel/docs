@@ -27,7 +27,7 @@ flowchart LR
 ```
 
 - Code is written in **AXML** (markup), **ACSS** (styles), and **JavaScript**
-- Rendered using **platform-native components** — not a WebView
+- Rendered by the Mini Program framework: a view thread (WebView) renders the AXML/ACSS while a separate logic thread (Worker) runs your JavaScript; the two run in parallel and communicate through the framework (it is not a generic web page)
 - All JSAPI methods are available via the `my` global object
 - Communication with your backend goes through standard HTTPS calls
 

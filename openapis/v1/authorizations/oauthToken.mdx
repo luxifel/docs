@@ -7,6 +7,22 @@ description: Obtain access tokens for server-to-server API calls using OAuth 2.0
 
 Obtains access tokens for server-to-server API calls using the OAuth 2.0 Client Credentials grant type.
 
+Use this interface to:
+
+- obtain an access token before calling protected APIs
+- request a new access token after the previous one expires
+- renew an access token proactively before it expires
+
+## Client Credentials Model
+
+The Client Credentials grant applies when your system calls Rebell APIs **on its own behalf**, not on behalf of a specific end user. The access token represents your client application, and the granted scopes belong to the application rather than to any individual user. Rebell authenticates and authorizes the calling system as a whole; the token carries no end-user identity.
+
+This grant is suited to server-to-server interactions, system-level operations, and scenarios where your application is trusted to act as the direct API consumer.
+
+<Warning>
+If your system serves multiple end users, **you** must implement and enforce user-specific authorization, role validation, tenant isolation, data access control and prevention of unauthorized operations. Rebell does not differentiate or govern permissions among the end users behind your client application in this model. For user-scoped access, use the [user authorization flow](/mini-app/backend-authentication) with [applyToken](/openapis/v1/authorizations/applyToken).
+</Warning>
+
 ## Required Headers
 
 <ParamField header="Authorization" type="string" required>
@@ -18,7 +34,7 @@ Obtains access tokens for server-to-server API calls using the OAuth 2.0 Client 
 </ParamField>
 
 <ParamField header="Client-Id" type="string" required>
-  Identifier provided by A+ (e.g., `2022091495540562874792`)
+  Client identifier provided by Rebell (e.g., `2022091495540562874792`). Must be the same value as the `client_id` used in the `Authorization` header.
 </ParamField>
 
 <ParamField header="Request-Time" type="string" required>
@@ -36,8 +52,17 @@ Obtains access tokens for server-to-server API calls using the OAuth 2.0 Client 
 </ParamField>
 
 <ParamField body="scope" type="string">
-  Permission scope. Use `openid` for Mini Program scenarios.
+  Permission scope. Must be `openid` for the AI Mini Program scenario.
 </ParamField>
+
+### Authorization Header Encoding
+
+The `Authorization` header uses **standard Base64** (not the URL-encoded form used for signatures) of the string `client_id:client_secret`:
+
+```
+Base64("my_client:my_secret") → bXlfY2xpZW50Om15X3NlY3JldA==
+Authorization: Basic bXlfY2xpZW50Om15X3NlY3JldA==
+```
 
 ## Response Parameters
 
@@ -76,3 +101,60 @@ Obtains access tokens for server-to-server API calls using the OAuth 2.0 Client 
 | `F` | `ACCESS_DENIED` | Missing or invalid authorization header |
 | `F` | `INVALID_SCOPE` | Invalid scope value |
 | `U` | `UNKNOWN_EXCEPTION` | Server error occurred |
+
+## Result Handling
+
+- `result.resultCode = SUCCESS`: the request succeeded. Use `accessToken` as a Bearer token in subsequent protected API calls.
+- `result.resultCode != SUCCESS`: the request failed. Decide the next action from the result code and message:
+  - **Parameter errors** (`PARAM_ILLEGAL`, `UNSUPPORTED_GRANT_TYPE`, `INVALID_SCOPE`): correct the request and try again.
+  - **Authentication errors** (`INVALID_AUTH_CLIENT`, `ACCESS_DENIED`): check `client_id`, `client_secret` and the header format.
+  - **System or unknown errors** (`UNKNOWN_EXCEPTION`): retry later if appropriate.
+- Track `expiresIn` and request a new access token **before** the current one expires.
+
+## Sample
+
+### Request
+
+```http
+POST /v1/authorizations/token
+Content-Type: application/json; charset=UTF-8
+Authorization: Basic bXlfY2xpZW50Om15X3NlY3JldA==
+Client-Id: 2022091495540562874792
+Request-Time: 2026-03-30T10:00:00+01:00
+Signature: algorithm=SHA256withRSA, keyVersion=1, signature=****
+
+{
+  "grantType": "client_credentials",
+  "scope": "openid"
+}
+```
+
+### Response
+
+<CodeGroup>
+```json Success
+{
+  "result": {
+    "resultCode": "SUCCESS",
+    "resultStatus": "S",
+    "resultMessage": "Success"
+  },
+  "responseTime": "1750993930766",
+  "accessToken": "ACCESS_TOKEN_EXAMPLE",
+  "tokenType": "Bearer",
+  "expiresIn": 3600,
+  "scope": "openid"
+}
+```
+
+```json Failure
+{
+  "result": {
+    "resultCode": "INVALID_AUTH_CLIENT",
+    "resultStatus": "F",
+    "resultMessage": "Client authentication failed."
+  },
+  "responseTime": "1750993930766"
+}
+```
+</CodeGroup>

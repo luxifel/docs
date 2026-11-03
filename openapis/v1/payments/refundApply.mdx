@@ -5,12 +5,17 @@ description: Apply for a refund on an original payment.
 
 `POST /v1/payments/refundApply`
 
-Applies for a refund. After a successful response (`resultStatus: S`), use `inquiryRefund` to verify the actual refund state.
+Initiates a full or partial refund of a successful payment, returning money to the payer. Rebell determines whether the refund can be made from the payment status and responds to the merchant. After a successful response (`resultStatus: S`), use [inquiryRefund](/openapis/v1/payments/inquiryRefund) to verify the actual refund state.
+
+- Multiple refunds are supported for one successful payment, but the total refunded amount cannot exceed the payment amount.
+- `refundAmount.currency` must be the same as the currency of the original payment.
+- At least one of `paymentId`, `paymentRequestId` or `captureId` must be provided so that Rebell can find the original payment.
+- All monetary values are in the smallest currency unit (euro cents): 150 EUR is sent as `15000`.
 
 ## Request Parameters
 
 <ParamField body="refundRequestId" type="string" required>
-  Merchant-generated unique refund ID (idempotency key).
+  Merchant-generated unique refund ID. Used for idempotency control: requests with the same `refundRequestId` that reached a final status (`S` or `F`) return the same result.
 
   **Max length**: 64 characters
 </ParamField>
@@ -44,7 +49,15 @@ Applies for a refund. After a successful response (`resultStatus: S`), use `inqu
 </ParamField>
 
 <ParamField body="extendInfo" type="string">
-  JSON-formatted extension data. May include `contributionAccount`, `refundNotificationUrl`, `latitude`, `longitude`, `transactionAddress`.
+  JSON-formatted extension data:
+
+  | Key | Required | Description |
+  |-----|----------|-------------|
+  | `contributionAccount` | O | `MPA` (default) or `MRBA` |
+  | `refundNotificationUrl` | O | URL that receives the [refund notification](/openapis/v1/payments/notifyRefund) |
+  | `latitude` | M | Latitude of the transaction location |
+  | `longitude` | M | Longitude of the transaction location |
+  | `transactionAddress` | M | `city\|\|street\|\|postCode\|\|countryShortName\|\|country`, e.g. `Torino\|\|Corso Duca degli Abruzzi,24\|\|10129\|\|IT\|\|Italy` |
 
   **Max length**: 2048 characters
 </ParamField>
@@ -58,6 +71,14 @@ Applies for a refund. After a successful response (`resultStatus: S`), use `inqu
 <ResponseField name="refundId" type="string">
   Wallet-generated unique refund order number. Present when `resultStatus` is `S`.
 </ResponseField>
+
+## Result Handling
+
+| resultStatus | Meaning and action |
+|--------------|--------------------|
+| `S` | Rebell accepted the refund request. Use [inquiryRefund](/openapis/v1/payments/inquiryRefund) to get the refund result. |
+| `U` | An unknown exception occurred. Query with inquiryRefund or retry the refund with the same `refundRequestId`. While the status remains `U`, do **not** mark the refund as failed or successful, and do **not** refund or charge the user offline (this may cause fund loss). Treat any other unexpected response like `U`. |
+| `F` | The refund failed, for example because the refund window was exceeded (`REFUND_WINDOW_EXCEED`) or the refund amount exceeds the payment amount (`REFUND_AMOUNT_EXCEED`). |
 
 ## Result Codes
 
@@ -76,3 +97,32 @@ Applies for a refund. After a successful response (`resultStatus: S`), use `inqu
 | `F` | `REFUND_AMOUNT_EXCEED` | Total refund exceeds payment amount |
 | `F` | `CURRENCY_NOT_SUPPORT` | Currency not supported |
 | `U` | `UNKNOWN_EXCEPTION` | Unknown error occurred |
+
+## Sample
+
+### Request
+
+```json
+{
+  "refundRequestId": "2023112719074101000700000088881xxxx",
+  "paymentId": "2023120611121280010016600090000xxxx",
+  "refundAmount": {
+    "currency": "EUR",
+    "value": "10000"
+  },
+  "extendInfo": "{\"contributionAccount\":\"MPA\",\"latitude\":\"45.46354358273707\",\"longitude\":\"9.191480639624396\",\"transactionAddress\":\"Torino||Corso Duca degli Abruzzi,24||10129||IT||Italy\"}"
+}
+```
+
+### Response
+
+```json
+{
+  "result": {
+    "resultCode": "SUCCESS",
+    "resultStatus": "S",
+    "resultMessage": "Success."
+  },
+  "refundId": "2023120611121280130016600090000xxxx"
+}
+```

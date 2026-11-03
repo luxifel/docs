@@ -12,7 +12,7 @@ Represents a monetary value with currency specification.
 | Field | Type | Required | Max | Description |
 |-------|------|----------|-----|-------------|
 | currency | String | M | 3 | ISO-4217 three-character currency code |
-| value | String | M | 16 | Positive integer string representing the amount in the smallest currency unit |
+| value | String | M | 16 | Positive integer string representing the amount in the smallest currency unit (e.g. `"100"` = €1.00 in cents) |
 
 ### Result
 
@@ -31,11 +31,29 @@ Complete order information structure.
 | Field | Type | Required | Max | Description |
 |-------|------|----------|-----|-------------|
 | orderDescription | String | M | 256 | Description used to display user consumption records |
+| orderMemo | String | O | — | Order memo / note (e.g. `Shopping`) |
+| latitude | String | M | — | Latitude of the transaction location (e.g. `45.46354358273707`) |
+| longitude | String | M | — | Longitude of the transaction location (e.g. `9.191480639624396`) |
+| transactionAddress | String | M | — | Merchant transaction address. See [Transaction address format](#transaction-address-format) |
 | orderCreateTime | Datetime | O | 32 | ISO 8601 formatted timestamp |
 | merchant | Merchant | O | — | Associated merchant data |
 | buyer | Buyer | O | — | Purchaser information (optional for pre-create orders) |
 | env | Env | O | — | Device and environmental data |
 | extendInfo | String | O | 2048 | Special case information |
+
+#### Transaction address format
+
+`transactionAddress` is a single string with the fields separated by `||`:
+
+```
+city||street||postCode||countryShortName||country
+```
+
+`countryShortName` follows ISO 3166-1 alpha-2. Example:
+
+```
+Torino||Corso Duca degli Abruzzi,24||10129||IT||Italy
+```
 
 ### Merchant
 
@@ -53,7 +71,7 @@ Individual retail location details.
 
 | Field | Type | Required | Max | Description |
 |-------|------|----------|-----|-------------|
-| externalStoreId | String | O | 64 | External identifier |
+| externalStoreId | String | M | 32 | Unique store ID in the merchant system |
 | storeName | String | O | 256 | Location name |
 | storeMCC | String | O | 32 | Business category code |
 | storeTerminalId | String | O | 64 | Unique terminal identifier |
@@ -91,7 +109,7 @@ Environmental context for requests, including device and client details.
 | clientIp | String | O | 128 | Client device IP address |
 | cookieId | String | O | 128 | User cookie identifier |
 | storeTerminalId | String | O | 64 | Store terminal identifier |
-| storeTerminal | String | O | 32 | Store terminal request time |
+| storeTerminalRequestTime | String | O | 32 | Store terminal request time |
 | extendInfo | String | O | 2048 | Extended information |
 
 ### RedirectActionForm

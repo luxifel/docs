@@ -5,7 +5,11 @@ description: Query the status of a payment by paymentId or paymentRequestId.
 
 `POST /v1/payments/inquiryPayment`
 
-Queries the status of a payment. If both `paymentId` and `paymentRequestId` are provided, `paymentId` takes priority.
+Queries the result of a payment. Use it when you have not received the payment result for a long time, or to determine the payment status in asynchronous payment processing. If both `paymentId` and `paymentRequestId` are provided, `paymentId` takes priority and `paymentRequestId` is ignored.
+
+<Note>
+**Polling interval:** poll once every **5 seconds**, for up to **1 minute**. See [Inquiring Payment](/payment-integration/inquiring-payment-api).
+</Note>
 
 ## Request Parameters
 
@@ -40,16 +44,32 @@ Queries the status of a payment. If both `paymentId` and `paymentRequestId` are 
 </ResponseField>
 
 <ResponseField name="paymentStatus" type="string">
-  Payment status. Values: `SUCCESS`, `FAIL`, `PROCESSING`, `AUTH_SUCCESS`
+  Payment status:
+  - `SUCCESS`: the order succeeded
+  - `FAIL`: the order failed
+  - `PROCESSING`: the order is not paid yet, or is paid but not finished
+  - `AUTH_SUCCESS`: the user completed the pre-authorization (Mini Program auth capture scenario)
 </ResponseField>
 
 <ResponseField name="paymentTime" type="string">
-  Payment completion time in ISO 8601 format.
+  Payment success time in ISO 8601 format.
 </ResponseField>
 
 <ResponseField name="paymentAmount" type="object">
   Payment amount. See [Amount](/openapis/v1/data-dictionary#amount).
 </ResponseField>
+
+<ResponseField name="extendInfo" type="string">
+  Extended information (JSON string). Keys: `nickName`, `avatarUrl`. Example: `"{\"nickName\":\"SuperMan\",\"avatarUrl\":\"https://...\"}"`
+</ResponseField>
+
+## Result Handling
+
+| resultStatus | Meaning and action |
+|--------------|--------------------|
+| `S` | The inquiry succeeded. Check `paymentStatus`: `PROCESSING` (not paid yet or not finished: keep polling), `SUCCESS`, `FAIL`, or `AUTH_SUCCESS` (pre-authorization completed). |
+| `U` | Unknown exception on the Rebell side (`UNKNOWN_EXCEPTION`). Try again. |
+| `F` | The inquiry failed. If `resultCode` is `ORDER_NOT_EXIST`, the payment was not accepted and can be treated as failed. For other failures, manual intervention is recommended. |
 
 ## Result Codes
 
@@ -68,3 +88,41 @@ Queries the status of a payment. If both `paymentId` and `paymentRequestId` are 
 | `F` | `INVALID_CLIENT_STATUS` | Invalid client status |
 | `U` | `UNKNOWN_EXCEPTION` | Unknown error occurred |
 | `U` | `REQUEST_TRAFFIC_EXCEED_LIMIT` | Rate limit exceeded |
+
+## Sample
+
+### Request
+
+<CodeGroup>
+```json By paymentRequestId
+{
+  "paymentRequestId": "1022172000000000001xxxx"
+}
+```
+
+```json By paymentId
+{
+  "paymentId": "20312172123000019xxxx"
+}
+```
+</CodeGroup>
+
+### Response
+
+```json
+{
+  "result": {
+    "resultCode": "SUCCESS",
+    "resultStatus": "S",
+    "resultMessage": "success"
+  },
+  "paymentId": "20200101234567890133333xxxx",
+  "paymentRequestId": "20200101234567890133333xxxx",
+  "paymentTime": "2020-01-01T12:01:01+01:00",
+  "paymentAmount": {
+    "value": "100",
+    "currency": "EUR"
+  },
+  "paymentStatus": "SUCCESS"
+}
+```

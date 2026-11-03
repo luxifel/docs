@@ -11,11 +11,18 @@ Use this API to show a cascading picker for hierarchical data selection.
 |----------|------|----------|-------------|
 | title | String | No | Selector title |
 | list | JsonArray | Yes | Selection data list |
-| name | String | Yes | Entry name (property of each object in `list`) |
-| subList | JsonArray | No | Sub-entry list (property of each object in `list`) |
 | success | Function | No | Callback with selection |
 | fail | Function | No | Callback on failure |
 | complete | Function | No | Callback that always executes |
+
+## List Item Properties
+
+Each object in `list` (and in nested `subList` arrays) supports:
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| name | String | Yes | Entry name |
+| subList | JsonArray | No | Sub-entry list, using the same item structure |
 
 ## Success Callback
 

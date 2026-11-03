@@ -156,18 +156,18 @@ At a high level, a Mini App contains:
 my-mini-app/
 ├── app.json              # Application configuration
 ├── app.js                # Application logic
-├── app.css               # Global styles
+├── app.acss              # Global styles
 ├── pages/
 │   ├── index/
 │   │   ├── index.json    # Page configuration
 │   │   ├── index.js      # Page logic
 │   │   ├── index.axml    # Page layout
-│   │   └── index.css     # Page styles
+│   │   └── index.acss    # Page styles
 │   └── detail/
 │       ├── detail.json
 │       ├── detail.js
 │       ├── detail.axml
-│       └── detail.css
+│       └── detail.acss
 ├── components/           # Reusable components
 └── assets/               # Static assets (images, fonts)
 ```
@@ -195,7 +195,7 @@ my-mini-app/
     - `.json` - Page configuration
     - `.js` - Page logic and data
     - `.axml` - UI layout (XML-based)
-    - `.css` - Page styles
+    - `.acss` - Page styles (ACSS)
   </Accordion>
 </AccordionGroup>
 
@@ -280,6 +280,15 @@ To use Mini Program Studio and create Mini Apps, developers need:
     Assigned roles and permissions for development
   </Card>
 </CardGroup>
+
+### Platform Roles
+
+Developers join the Mini Program Platform through an **email invitation** sent by the workspace admin. Each account has one of these roles:
+
+| Role | Permissions |
+|------|-------------|
+| **Mini Program admin** | Creates Mini Programs, adds developers as members, submits uploaded versions for review, releases approved versions |
+| **Mini Program developer** | Develops, previews and uploads code for the Mini Programs they have been added to |
 
 <Info>
 Account creation and access management are part of the **merchant onboarding process**, which is described separately from Mini App development.

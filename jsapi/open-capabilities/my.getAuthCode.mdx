@@ -3,7 +3,7 @@ title: my.getAuthCode
 description: Get an authorization code for user authentication.
 ---
 
-Request user authorization and get an authorization code for backend token exchange.
+Request user authorization and get an authorization code. Your backend exchanges the code for an access token ([applyToken](/openapis/v1/authorizations/applyToken)) to obtain the user's information, such as user ID and nickname. See [User Authorization](/mini-app/backend-authentication) for the full flow.
 
 ## Parameters
 
@@ -18,24 +18,27 @@ Request user authorization and get an authorization code for backend token excha
 
 | Scope | Data Accessible |
 |-------|----------------|
-| `auth_base` | User ID only (default, silent where permitted) |
-| `auth_user` | Full user profile |
-| `USER_NICKNAME` | Display name |
-| `USER_NAME` | First and last name |
-| `USER_LOGIN_ID` | Login identifier |
-| `USER_AVATAR` | Avatar image URL |
+| `auth_base` | User ID only (default) |
+| `auth_user` | User ID and other user information |
+| `USER_ID` | Unique user ID |
+| `USER_NICKNAME` | Nickname |
+| `USER_NAME` | User name |
+| `USER_LOGIN_ID` | Login ID |
+| `HASH_LOGIN_ID` | Hashed login ID |
+| `USER_AVATAR` | Avatar |
 | `USER_GENDER` | Gender |
-| `USER_BIRTHDAY` | Date of birth |
+| `USER_BIRTHDAY` | Birthday |
 | `USER_NATIONALITY` | Nationality |
-| `USER_PHONE_NUMBER` | Phone number |
-| `USER_SHIPPING_ADDRESS` | Shipping address |
-| `USER_RESIDENT_ADDRESS` | Resident address |
-| `NOTIFICATION_INBOX` | Inbox message permission |
-| `NOTIFICATION_PUSH` | Push notification permission |
-| `codice_fiscale` | Italian tax identification code |
+| `USER_CONTACTINFO` | Contact information |
+| `PLAINTEXT_MOBILE_PHONE` | Plaintext mobile phone number |
+| `USER_SHIPADDRESS` | Shipping address |
+| `USER_RESIDENTADDRESS` | Resident address (Indirizzo Residenziale) |
+| `USER_CODICE_FISCALE` | Italian tax code (codice fiscale) |
+| `NOTIFICATION_INBOX` | Send notifications to the user via inbox |
+| `NOTIFICATION_PUSH` | Send notifications to the user via push |
 
 <Note>
-Silent authorization (`auth_base` without a prompt) is only available for first-party Mini Programs. All third-party Mini Programs require explicit user authorization.
+Silent authorization (`auth_base`) does not show a consent dialog and obtains the user information directly; all other scopes require the user's explicit consent. Silent authorization is only available for first-party Mini Programs. All third-party Mini Programs require explicit user authorization.
 </Note>
 
 ## Success Callback
@@ -44,7 +47,14 @@ Silent authorization (`auth_base` without a prompt) is only available for first-
 |----------|------|-------------|
 | authCode | String | Short-lived authorization code |
 | authSuccessScopes | Array | Successfully authorized scopes |
-| authErrorScopes | Object | Scopes that were denied and the reason |
+| authErrorScopes | Object | Scopes that were denied: the key is the scope, the value is the error |
+
+```json
+{
+  "authCode": "1591*****0204",
+  "authSuccessScopes": ["auth_base"]
+}
+```
 
 ## Fail Callback
 
@@ -60,8 +70,8 @@ Silent authorization (`auth_base` without a prompt) is only available for first-
 |------|-------------|
 | 2 | Invalid parameters — check the `scopes` value and format |
 | 3 | Authorization service error — the SuperApp host's OAuthService could not complete the request. Common causes: no logged-in user session in the SuperApp, or the test user does not exist in the environment being targeted (e.g. using a sandbox user against a production endpoint, or vice versa). When this error occurs, `authErrorScopes` is not populated. |
-| 10 | Network timeout |
-| 11 | User cancelled authorization |
+| 10 | Empty data — the authorization network request failed or timed out. Retry the call |
+| 11 | User cancelled authorization — explain to the user why the information is needed, then let them try again |
 
 ## Code Example
 

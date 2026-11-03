@@ -63,8 +63,8 @@ const crypto = require('crypto');
 function generateSignature(contentToSign, privateKey) {
   const signer = crypto.createSign('RSA-SHA256');
   signer.update(contentToSign);
-  const signature = signer.sign(privateKey, 'base64');
-  return signature;
+  // base64UrlEncode: Base64, then URL-encode (+ / = become %2B %2F %3D)
+  return encodeURIComponent(signer.sign(privateKey, 'base64'));
 }
 
 // Build content to sign
@@ -81,6 +81,7 @@ const signature = generateSignature(contentToSign, privateKey);
 ```python Python
 import base64
 from datetime import datetime
+from urllib.parse import quote
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding
 
@@ -90,7 +91,8 @@ def generate_signature(content_to_sign: str, private_key) -> str:
         padding.PKCS1v15(),
         hashes.SHA256()
     )
-    return base64.b64encode(signature).decode('utf-8')
+    # base64UrlEncode: Base64, then URL-encode (+ / = become %2B %2F %3D)
+    return quote(base64.b64encode(signature).decode('utf-8'), safe='')
 
 # Build content to sign
 method = 'POST'
@@ -116,7 +118,17 @@ Signature: algorithm=SHA256withRSA, keyVersion=1, signature=<generated_signature
 |-------|-------------|
 | `algorithm` | Always `SHA256withRSA` |
 | `keyVersion` | Your key version (provided during onboarding) |
-| `signature` | Base64-encoded signature from Step 3 |
+| `signature` | Signature from Step 3, encoded with **base64UrlEncode** (standard Base64, then URL-encoded) |
+
+<Warning>
+The signature value is URL-encoded Base64, not the RFC 4648 base64url alphabet. A correctly encoded value contains percent-escapes such as `%2B`, `%2F` and `%3D` instead of `+`, `/` and `=`. See [Message Encoding](/openapis/message-encoding).
+</Warning>
+
+Example:
+
+```
+Signature: algorithm=SHA256withRSA, keyVersion=1, signature=KrwDE9tAPJYBb4cUZU6ALJxGIZgwDXn5UkFPMip09n%2FkYKPhEIII%2Fki2rYY2lPtuKVgMNz%2BtuCU...
+```
 
 ## Complete Request Example
 
@@ -126,7 +138,7 @@ curl -X POST https://api.rebellapp.com/v1/payments/pay \
   -H 'Content-Type: application/json' \
   -H 'Client-Id: TEST_5X00000000000000' \
   -H 'Request-Time: 2024-01-10T12:12:12+01:00' \
-  -H 'Signature: algorithm=SHA256withRSA, keyVersion=1, signature=BASE64_SIGNATURE_HERE' \
+  -H 'Signature: algorithm=SHA256withRSA, keyVersion=1, signature=URL_ENCODED_BASE64_SIGNATURE' \
   -d '{
     "paymentRequestId": "REQ_001",
     "paymentAmount": {
@@ -153,7 +165,7 @@ async function callAPI(endpoint, body) {
   // Generate signature
   const signer = crypto.createSign('RSA-SHA256');
   signer.update(contentToSign);
-  const signature = signer.sign(privateKey, 'base64');
+  const signature = encodeURIComponent(signer.sign(privateKey, 'base64')); // base64UrlEncode
 
   // Make request
   const response = await fetch(`https://api.rebellapp.com${endpoint}`, {
@@ -172,9 +184,11 @@ async function callAPI(endpoint, body) {
 ```
 
 ```python Python
+import os
 import json
 import base64
 import requests
+from urllib.parse import quote
 from datetime import datetime
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
@@ -199,7 +213,7 @@ def call_api(endpoint: str, body: dict) -> dict:
         padding.PKCS1v15(),
         hashes.SHA256()
     )
-    signature_b64 = base64.b64encode(signature).decode('utf-8')
+    signature_b64 = quote(base64.b64encode(signature).decode('utf-8'), safe='')  # base64UrlEncode
 
     # Make request
     response = requests.post(
@@ -219,7 +233,28 @@ def call_api(endpoint: str, body: dict) -> dict:
 
 ## Response Signature Validation
 
-Always verify the response signature before processing the data.
+Always verify the response signature before processing the data. A response carries the `Client-Id`, `Response-Time` and `Signature` headers, for example:
+
+```
+Client-Id: 5X00000000000000
+Response-Time: 2024-01-10T12:12:14+01:00
+Signature: algorithm=SHA256withRSA, keyVersion=1, signature=p9T2hXxIjek0UOLw3fwlthNsV6ATaioIvu8X1uFx8a9t...
+```
+
+<Steps>
+  <Step title="Obtain the platform public key">
+    Use the `Client-Id` and `keyVersion` from the response header to select the Rebell public key provided to you for that key version.
+  </Step>
+  <Step title="Construct the content to validate">
+    Build the string below from the request method and URI, and the response `Client-Id`, `Response-Time` and **raw** response body.
+  </Step>
+  <Step title="Extract the signature">
+    Take `<target_signature>` from `Signature: algorithm=SHA256withRSA, keyVersion=1, signature=<target_signature>`.
+  </Step>
+  <Step title="Validate">
+    `sha256withrsa_verify(base64UrlDecode(<target_signature>), <Content_To_Be_Validated>, <serverPublicKey>)` — URL-decode, then Base64-decode the signature before verifying.
+  </Step>
+</Steps>
 
 ### Construct Content to Validate
 
@@ -240,7 +275,8 @@ function verifySignature(method, uri, clientId, responseTime, body, signature, p
   const verifier = crypto.createVerify('RSA-SHA256');
   verifier.update(contentToVerify);
 
-  return verifier.verify(publicKey, signature, 'base64');
+  // base64UrlDecode: URL-decode, then Base64-decode
+  return verifier.verify(publicKey, Buffer.from(decodeURIComponent(signature), 'base64'));
 }
 
 // Usage
@@ -249,7 +285,7 @@ const isValid = verifySignature(
   '/v1/payments/pay',
   clientId,
   response.headers['response-time'],
-  JSON.stringify(response.body),
+  rawResponseBody, // the exact response body text, not a re-serialized object
   extractSignature(response.headers['signature']),
   rebellPublicKey
 );
@@ -260,12 +296,14 @@ if (!isValid) {
 ```
 
 ```python Python
+import base64
+from urllib.parse import unquote
 from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.hazmat.primitives import hashes
 
 def verify_signature(method, uri, client_id, response_time, body, signature_b64, public_key):
     content_to_verify = f"{method} {uri}\n{client_id}.{response_time}.{body}"
-    signature = base64.b64decode(signature_b64)
+    signature = base64.b64decode(unquote(signature_b64))  # base64UrlDecode
 
     try:
         public_key.verify(
@@ -287,7 +325,8 @@ def verify_signature(method, uri, client_id, response_time, body, signature_b64,
   - Use 2048-bit RSA keys exclusively
   - Always validate response signatures before processing
   - Store private keys securely, never in client-side code
-  - Use consistent JSON serialization (no extra whitespace)
+  - Use consistent JSON serialization (no extra whitespace) and send exactly the body string you signed
+  - Encode signatures with base64UrlEncode and decode them with base64UrlDecode
 </Checks>
 
 <Warning>

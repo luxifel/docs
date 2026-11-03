@@ -9,32 +9,33 @@ Message encoding prevents errors and ambiguity caused by special characters duri
 
 ### Byte Data (Signatures & Encrypted Content)
 
-All binary data including signatures and encrypted content must be Base64 encoded before transmission.
+Byte data such as signatures and encrypted content must be Base64-encoded before transmission. When generating a signature, use the **base64UrlEncode** function: first Base64-encode the signature bytes, then URL-encode (percent-encode) the result so that `+`, `/` and `=` become `%2B`, `%2F` and `%3D`.
 
-**Method**: Base64 encoding
+**Method**: `base64UrlEncode(bytes) = urlEncode(base64(bytes))`
+
+<Warning>
+`base64UrlEncode` here is **not** the RFC 4648 "base64url" alphabet (`-`/`_`, no padding). It is standard Base64 followed by URL (percent) encoding, which is why Rebell signature samples contain sequences such as `%2F` and `%3D`. To validate a signature, reverse the steps: URL-decode, then Base64-decode (`base64UrlDecode`).
+</Warning>
 
 ```javascript
-// Encoding a signature
-const signature = crypto.sign('RSA-SHA256', data, privateKey);
-const encodedSignature = signature.toString('base64');
+// Encoding a signature (base64UrlEncode)
+const signature = crypto.sign('RSA-SHA256', Buffer.from(data, 'utf-8'), privateKey);
+const encodedSignature = encodeURIComponent(signature.toString('base64'));
 
-// For URL-safe contexts, use base64url
-const base64UrlSignature = signature
-  .toString('base64')
-  .replace(/\+/g, '-')
-  .replace(/\//g, '_')
-  .replace(/=/g, '');
+// Decoding a received signature (base64UrlDecode)
+const signatureBytes = Buffer.from(decodeURIComponent(encodedSignature), 'base64');
 ```
 
 ```python
 import base64
+from urllib.parse import quote, unquote
 
-# Encoding a signature
+# Encoding a signature (base64UrlEncode)
 signature = sign_data(data, private_key)
-encoded_signature = base64.b64encode(signature).decode('utf-8')
+encoded_signature = quote(base64.b64encode(signature).decode('utf-8'), safe='')
 
-# For URL-safe contexts
-url_safe_signature = base64.urlsafe_b64encode(signature).decode('utf-8').rstrip('=')
+# Decoding a received signature (base64UrlDecode)
+signature_bytes = base64.b64decode(unquote(encoded_signature))
 ```
 
 ### HTTPS URL Data
@@ -91,7 +92,7 @@ When calculating signatures, the content to be signed must be properly encoded:
 
 <Steps>
   <Step title="Construct String">
-    Build the string to sign from HTTP method, URI, headers, and body
+    Build the content to be signed: `<HTTP_METHOD> <HTTP_URI>\n<Client-Id>.<Request-Time>.<HTTP_BODY>`
   </Step>
 
   <Step title="Encode to Bytes">
@@ -99,41 +100,35 @@ When calculating signatures, the content to be signed must be properly encoded:
   </Step>
 
   <Step title="Sign">
-    Apply RSA-SHA256 signature algorithm
+    Apply the SHA256withRSA signature algorithm with your private key
   </Step>
 
-  <Step title="Base64 Encode">
-    Encode the binary signature as Base64
+  <Step title="base64UrlEncode">
+    Base64-encode the binary signature, then URL-encode the result
   </Step>
 </Steps>
 
 ```javascript
 // Complete signature flow
-const contentToSign = [
-  'POST',
-  '/v1/payments/pay',
-  clientId,
-  requestTime,
-  JSON.stringify(body)
-].join('\n');
+const body = JSON.stringify(requestBody); // send exactly this string as the HTTP body
+const contentToSign = `POST /v1/payments/pay\n${clientId}.${requestTime}.${body}`;
 
-// Convert to bytes (UTF-8)
-const bytes = Buffer.from(contentToSign, 'utf-8');
-
-// Sign
+// Convert to bytes (UTF-8) and sign
 const signer = crypto.createSign('RSA-SHA256');
-signer.update(bytes);
+signer.update(Buffer.from(contentToSign, 'utf-8'));
 const signature = signer.sign(privateKey);
 
-// Base64 encode
-const encodedSignature = signature.toString('base64');
+// base64UrlEncode
+const encodedSignature = encodeURIComponent(signature.toString('base64'));
 ```
+
+See [Call an API via adding a signature](/openapis/message-transmission-security/call-api) for the full procedure, including response validation.
 
 ## Common Encoding Scenarios
 
 | Data Type | Encoding Method | Example Use Case |
 |-----------|-----------------|------------------|
-| Signature | Base64 | Signature header value |
+| Signature | base64UrlEncode (Base64, then URL-encode) | Signature header value |
 | Encrypted data | Base64 | Sensitive field encryption |
 | Callback URLs | URL encoding | `paymentNotifyUrl` parameter |
 | JSON body | UTF-8 | Request body transmission |
@@ -143,7 +138,7 @@ const encodedSignature = signature.toString('base64');
 
 <Checks>
   - Always specify `charset=UTF-8` in Content-Type header
-  - Use Base64 for all binary data
+  - Use Base64 for all binary data, and base64UrlEncode (Base64 + URL encoding) for signatures
   - URL-encode any URLs passed as parameters
   - Validate encoding before transmission
   - Decode responses using the same encoding methods

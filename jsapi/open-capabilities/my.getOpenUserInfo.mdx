@@ -17,14 +17,35 @@ This API requires the user to tap a `<button>` component with `open-type="getAut
 | fail | Function | No | Callback on failure |
 | complete | Function | No | Callback that always executes |
 
-## Success Callback
+<Note>
+`my.getOpenUserInfo` sends a network request to the server to obtain the user information, so the callback may take some time to be invoked.
+</Note>
 
-All fields return an empty string if the value is unavailable.
+## Button Properties
+
+| Name | Description |
+|------|-------------|
+| `open-type` | Must be `getAuthorize` |
+| `scope` | Must be `userInfo` |
+| `onGetAuthorize` | Authorization success callback. Call `my.getOpenUserInfo` here |
+| `onError` | Authorization failure callback (user rejection or system exception) |
+
+## Success Callback
 
 | Property | Type | Description |
 |----------|------|-------------|
-| code | String | Result code |
+| response | String | Serialized JSON. Parse it and read its nested `response` object: `JSON.parse(res.response).response` |
+
+### User Information Fields
+
+Fields of the parsed `response` object. All fields return an empty string if the value is unavailable.
+
+| Property | Type | Description |
+|----------|------|-------------|
+| code | String | Result code (see below) |
 | msg | String | Result message |
+| subCode | String | Sub result code (on failure) |
+| subMsg | String | Sub result message (on failure) |
 | avatar | String | Profile image URL (max 2048 bytes) |
 | nickName | String | Display name (max 128 bytes) |
 | gender | String | `m` for male, `f` for female |
@@ -37,13 +58,30 @@ All fields return an empty string if the value is unavailable.
 | Code | Meaning |
 |------|---------|
 | `10000` | Success |
-| `40006` | Insufficient permissions |
+| `40006` | Insufficient permissions (`subCode`: `isv.insufficient-isv-permissions`): the "Get Basic User Information" capability is not enabled for the Mini Program |
+
+### Response Examples
+
+<CodeGroup>
+```json Success
+{
+  "response": "{\"response\": {\"code\": \"10000\",\"msg\": \"Success\",\"countryCode\": \"IT\",\"gender\": \"f\",\"nickName\": \"XXX\",\"avatar\": \"https://cdn/images/partner/XXXXXXXX\",\"city\": \"city\",\"province\": \"province\"}}"
+}
+```
+
+```json Insufficient permissions
+{
+  "response": "{\"response\":{\"code\":\"40006\",\"msg\":\"Insufficient Permissions\",\"subCode\":\"isv.insufficient-isv-permissions\",\"subMsg\": \"Insufficient permissions\"}}"
+}
+```
+</CodeGroup>
 
 ## Code Example
 
 ```javascript
 // In your AXML template:
-// <button open-type="getAuthorize" scope="userInfo" onGetAuthorize="onGetAuthorize">Get User Info</button>
+// <button a:if="{{canIUseAuthButton}}" open-type="getAuthorize" scope="userInfo"
+//         onGetAuthorize="onGetAuthorize" onError="onAuthError">Get User Info</button>
 
 onGetAuthorize(res) {
   my.getOpenUserInfo({

@@ -103,7 +103,7 @@ sequenceDiagram
         Rebell->>Rebell: Mark payment failed
     end
 
-    Rebell->>MerchantBackend: Webhook: payment.succeeded / payment.failed
+    Rebell->>MerchantBackend: notifyPayment (paymentStatus SUCCESS / FAIL)
     MerchantBackend->>MerchantFrontend: Update order result
 
     opt Optional polling
@@ -133,54 +133,76 @@ Content-Type: application/json
 
 ### Request Body
 
+`POST /v1/payments/createQrOrder` — see the [API reference](/openapis/v1/payments/createQrOrder) for all fields.
+
+<ParamField path="bizType" type="string" required>
+  QR business type. Use `ORDER_CODE` for the Merchant Presented Dynamic QR scenario.
+</ParamField>
+
 <ParamField path="productCode" type="string" required>
-  Payment product type assigned by Rebell
+  Fixed product code assigned by Rebell: `51051000101000100048` for C Scan B Dynamic (a different code, e.g. `51051000101000100053`, is assigned for payments from a merchant PC website). The exact value is provided during the SIT stage.
 </ParamField>
 
-<ParamField path="paymentRequestId" type="string" required>
-  Unique order identifier (idempotency key). Must be unique per transaction.
+<ParamField path="codeType" type="string" required>
+  QR code protocol. Only `CGCP` is supported.
 </ParamField>
 
-<ParamField path="paymentAmount" type="object" required>
-  Payment amount details
+<ParamField path="order" type="object" required>
+  Merchant order details
 
   <Expandable title="properties">
-    <ParamField path="currency" type="string" required>
-      Currently "EUR"
+    <ParamField path="orderTitle" type="string" required>
+      Order description shown to the user and in the transaction history (max 256)
     </ParamField>
 
-    <ParamField path="value" type="integer" required>
-      Amount in minor units (e.g., 2599 → €25.99)
+    <ParamField path="merchantTransId" type="string" required>
+      Merchant transaction ID — the **idempotency key**, unique per transaction (max 64)
     </ParamField>
-  </Expandable>
-</ParamField>
 
-<ParamField path="order" type="object">
-  Order details
+    <ParamField path="orderAmount" type="object" required>
+      `{ "currency": "EUR", "value": "2599" }` — `value` is a string in minor units (2599 → €25.99)
+    </ParamField>
 
-  <Expandable title="properties">
-    <ParamField path="orderDescription" type="string">
-      Shown in user confirmation screen
+    <ParamField path="latitude" type="string" required>
+      Latitude of the transaction location
+    </ParamField>
+
+    <ParamField path="longitude" type="string" required>
+      Longitude of the transaction location
+    </ParamField>
+
+    <ParamField path="transactionAddress" type="string" required>
+      `city||street||postCode||countryShortName||country`
     </ParamField>
 
     <ParamField path="merchant.store.externalStoreId" type="string">
-      Useful for multi-store merchants
+      Store ID in the merchant system (required when `merchant.store` is sent)
     </ParamField>
   </Expandable>
+</ParamField>
+
+<ParamField path="paymentNotifyUrl" type="string">
+  URL that receives the [payment notification](/openapis/v1/payments/notifyPayment)
 </ParamField>
 
 **Example Request:**
 
 ```json
 {
-  "productCode": "51051000101000100040",
-  "paymentRequestId": "order-20240321-001",
-  "paymentAmount": {
-    "currency": "EUR",
-    "value": 2599
-  },
+  "bizType": "ORDER_CODE",
+  "productCode": "51051000101000100048",
+  "codeType": "CGCP",
+  "paymentNotifyUrl": "https://merchant.example.com/webhooks/rebell",
   "order": {
-    "orderDescription": "Parking - Zone 12",
+    "orderTitle": "Parking - Zone 12",
+    "merchantTransId": "order-20240321-001",
+    "orderAmount": {
+      "currency": "EUR",
+      "value": "2599"
+    },
+    "latitude": "45.46354358273707",
+    "longitude": "9.191480639624396",
+    "transactionAddress": "Torino||Corso Duca degli Abruzzi,24||10129||IT||Italy",
     "merchant": {
       "store": {
         "externalStoreId": "STORE-123"
@@ -193,20 +215,18 @@ Content-Type: application/json
 ### Response Parameters
 
 <ResponseField name="result" type="object" required>
-  Result details
-
-  <Expandable title="properties">
-    <ResponseField name="resultCode" type="string">
-      Result code (SUCCESS, FAIL, etc.)
-    </ResponseField>
-
-    <ResponseField name="resultStatus" type="string">
-      Status indicator: "S" (success), "F" (fail)
-    </ResponseField>
-  </Expandable>
+  Result details (`resultCode`, `resultStatus`, `resultMessage`)
 </ResponseField>
 
-<ResponseField name="qrCode" type="string" required>
+<ResponseField name="merchantTransId" type="string" required>
+  Echo of the merchant transaction ID
+</ResponseField>
+
+<ResponseField name="acquirementId" type="string">
+  Rebell's unique ID of the payment order
+</ResponseField>
+
+<ResponseField name="qrCode" type="string">
   QR code payload string (NOT an image). Must be rendered using a QR library.
 </ResponseField>
 
@@ -216,9 +236,12 @@ Content-Type: application/json
 {
   "result": {
     "resultCode": "SUCCESS",
-    "resultStatus": "S"
+    "resultStatus": "S",
+    "resultMessage": "Success"
   },
-  "qrCode": "CGCP://bizType=PAY&version=1&...encoded payload..."
+  "merchantTransId": "order-20240321-001",
+  "acquirementId": "20221124111212800100166473700277756",
+  "qrCode": "212800101673707756"
 }
 ```
 
@@ -301,7 +324,7 @@ public void renderQR(String qrCodePayload) throws Exception {
 
 <Checks>
   - Render the QR code exactly as provided
-  - Store `paymentRequestId` and associate it with the order
+  - Store `merchantTransId` (and the returned `acquirementId`) and associate it with the order
   - Wait for the webhook to confirm payment result
   - Optionally display a "Waiting for confirmation..." indicator
   - Automatically update the UI when payment completes
@@ -354,9 +377,9 @@ Possible reasons:
 
 <AccordionGroup>
   <Accordion title="QR Expired">
-    **ResultCode:** `QR_EXPIRED`
+    **Symptom:** The user cannot pay a QR that was created a long time ago; no `SUCCESS` notification arrives.
 
-    **Cause:** User scans a QR long after creation (typically > 5 minutes)
+    **Cause:** User scans a QR long after creation. Check the order with [inquiryPayment](/openapis/v1/payments/inquiryPayment) (`merchantTransId`) before creating a new one.
 
     **Recovery:**
     - Generate a fresh QR code with a new API call
@@ -365,7 +388,7 @@ Possible reasons:
   </Accordion>
 
   <Accordion title="Invalid QR Payload">
-    **ResultCode:** `INVALID_QR_CODE`
+    **Symptom:** The Rebell app cannot read the QR code.
 
     **Causes:**
     - Wrong encoding used when rendering
@@ -380,7 +403,7 @@ Possible reasons:
   </Accordion>
 
   <Accordion title="Amount Mismatch">
-    **ResultCode:** `ORDER_AMOUNT_INVALID`
+    **Symptom:** The amount the user sees differs from the current order total.
 
     **Cause:** Merchant changes the amount after QR generation
 
@@ -391,7 +414,7 @@ Possible reasons:
   </Accordion>
 
   <Accordion title="User Rejects Payment">
-    **ResultCode:** `PAYMENT_REJECTED`
+    **Symptom:** The payment notification arrives with `paymentStatus` `FAIL`, or no payment happens.
 
     **Cause:** User explicitly cancels in the app
 
@@ -505,14 +528,20 @@ app.post('/api/orders/:orderId/qr', async (req, res) => {
   const order = await getOrder(req.params.orderId);
 
   const response = await rebellAPI.createQrOrder({
-    productCode: process.env.REBELL_PRODUCT_CODE,
-    paymentRequestId: `order-${order.id}`,
-    paymentAmount: {
-      currency: 'EUR',
-      value: order.totalCents
-    },
+    bizType: 'ORDER_CODE',
+    productCode: process.env.REBELL_PRODUCT_CODE, // e.g. 51051000101000100048
+    codeType: 'CGCP',
+    paymentNotifyUrl: process.env.WEBHOOK_URL,
     order: {
-      orderDescription: order.description,
+      orderTitle: order.description,
+      merchantTransId: `order-${order.id}`,
+      orderAmount: {
+        currency: 'EUR',
+        value: String(order.totalCents)
+      },
+      latitude: process.env.STORE_LAT,
+      longitude: process.env.STORE_LNG,
+      transactionAddress: process.env.STORE_ADDRESS, // city||street||postCode||IT||Italy
       merchant: {
         store: {
           externalStoreId: process.env.STORE_ID
@@ -524,7 +553,8 @@ app.post('/api/orders/:orderId/qr', async (req, res) => {
   // Store QR code reference
   await updateOrder(order.id, {
     qrCode: response.qrCode,
-    paymentRequestId: `order-${order.id}`,
+    merchantTransId: `order-${order.id}`,
+    acquirementId: response.acquirementId,
     status: 'pending_payment'
   });
 
@@ -560,17 +590,20 @@ app.post('/webhooks/rebell', async (req, res) => {
     return res.status(401).send('Invalid signature');
   }
 
-  const { paymentRequestId, result } = req.body;
+  // notifyPayment: paymentRequestId carries the merchantTransId of the order
+  const { paymentRequestId, paymentStatus } = req.body; // SUCCESS or FAIL
   const orderId = paymentRequestId.replace('order-', '');
 
-  if (result.resultStatus === 'S') {
+  if (paymentStatus === 'SUCCESS') {
     await updateOrder(orderId, { status: 'paid' });
     await fulfillOrder(orderId);
   } else {
     await updateOrder(orderId, { status: 'failed' });
   }
 
-  res.status(200).send('OK');
+  res.status(200).json({
+    result: { resultCode: 'SUCCESS', resultStatus: 'S', resultMessage: 'success' }
+  });
 });
 ```
 

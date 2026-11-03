@@ -134,8 +134,8 @@ POST /v1/payments/linkPayCreate
 
 **Required for all flows:**
 
-- Generate a unique `paymentRequestId` (used for idempotency)
-- Store mapping between `paymentRequestId` and your internal order ID
+- Generate a unique idempotency key: `paymentRequestId` (Retail Pay, Pay) or `order.merchantTransId` (QR Order, Link Pay)
+- Store the mapping between that key and your internal order ID
 - Log requests and responses (excluding sensitive data)
 
 ### Step 3: Handle Immediate Response
@@ -155,7 +155,7 @@ Evaluate the `result` object returned by the API:
     **Payment is pending**
 
     - Payment requires additional processing
-    - Start polling with Inquiry API every 3-5 seconds
+    - Start polling with Inquiry API every 5 seconds, for up to 1 minute
     - Continue polling for up to 30 seconds or until webhook received
     - Treat payment as PENDING until resolved
   </Tab>
@@ -183,9 +183,12 @@ Webhooks are the **source of truth** for final payment results.
 - Verify RSA signature on every webhook
 - Make handler idempotent (handle duplicate notifications)
 - Update order state only once per payment
-- Return 200 OK to acknowledge receipt
+- Return HTTP 200 with `result.resultCode` = `SUCCESS` to acknowledge receipt
 
 ```javascript Example Webhook Handler
+// Acknowledge with result SUCCESS; any other resultCode makes Rebell retry
+const ACK = { result: { resultCode: 'SUCCESS', resultStatus: 'S', resultMessage: 'success' } };
+
 app.post('/webhooks/rebell', async (req, res) => {
   // 1. Verify signature
   const isValid = verifyWebhookSignature(req.headers, req.body);
@@ -194,13 +197,13 @@ app.post('/webhooks/rebell', async (req, res) => {
   }
 
   // 2. Extract payment info
-  const { paymentId, paymentRequestId, result } = req.body;
+  const { paymentId, paymentRequestId, paymentStatus } = req.body; // SUCCESS or FAIL
 
   // 3. Update order (idempotent)
-  await updateOrderStatus(paymentRequestId, result.resultStatus);
+  await updateOrderStatus(paymentRequestId, paymentStatus);
 
   // 4. Acknowledge receipt
-  res.status(200).send('OK');
+  res.status(200).json(ACK);
 });
 ```
 
@@ -214,9 +217,8 @@ Use the Inquiry API only when:
 
 **Polling rules:**
 
-- Poll every 3-5 seconds
+- Poll every 5 seconds, for up to 1 minute
 - Stop after receiving `SUCCESS` or `FAIL`
-- Do not exceed retry limits (max 30 seconds)
 
 ```bash Inquiry API
 POST /v1/payments/inquiryPayment
@@ -230,7 +232,7 @@ POST /v1/payments/inquiryPayment
 - Handle user errors appropriately (rejection, insufficient balance)
 - Do not retry business failures
 - Retry safely only on network or 5xx errors
-- Never reuse a `paymentRequestId`
+- Never reuse an idempotency key (`paymentRequestId` / `merchantTransId`) for a different transaction
 
 See [Error Handling & Result Codes](/payment-integration/error-handling) for complete error reference.
 
@@ -342,7 +344,7 @@ Avoid these common pitfalls:
 
 - ❌ Treating API response as final payment result
 - ❌ Ignoring or not implementing webhooks
-- ❌ Reusing `paymentRequestId` for different transactions
+- ❌ Reusing `paymentRequestId` / `merchantTransId` for different transactions
 - ❌ Polling Inquiry API too frequently (< 3 seconds)
 - ❌ Exposing private keys to frontend code
 - ❌ Mixing sandbox and production credentials
@@ -353,7 +355,7 @@ Avoid these common pitfalls:
 
 - ✅ Always wait for webhook confirmation
 - ✅ Implement proper signature verification
-- ✅ Use unique `paymentRequestId` per transaction
+- ✅ Use a unique `paymentRequestId` / `merchantTransId` per transaction
 - ✅ Store private keys in HSM/KMS
 - ✅ Test all error scenarios in sandbox
 - ✅ Monitor webhook delivery rates

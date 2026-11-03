@@ -9,6 +9,7 @@ Use this API to select images from the device album or capture using the camera.
 
 | Property | Type | Required | Description |
 |----------|------|----------|-------------|
+| count | Number | No | Maximum number of images that can be selected |
 | sizeType | Array | No | Original image, compressed image, both by default |
 | sourceType | Array | No | Camera or album, `['camera', 'album']` by default |
 | success | Function | No | Callback with image paths |
@@ -20,6 +21,7 @@ Use this API to select images from the device album or capture using the camera.
 | Property | Type | Description |
 |----------|------|-------------|
 | apFilePaths | Array | Array of local file paths |
+| tempFilePaths | Array | Temporary local file paths of the selected images |
 
 ## Code Example
 

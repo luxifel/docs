@@ -34,6 +34,19 @@ Get detailed information about the device, system, and Mini Program environment.
 | brand | String | Cellphone brand |
 | fontSizeSetting | Number | User setting font size |
 | app | String | The current client on which the Mini Program is running |
+| layoutDirection | String | UI layout direction, typically `ltr` or `rtl` |
+| albumAuthorized | Boolean | Whether access to the photo album has been authorized |
+| wifiEnabled | Boolean | Whether Wi-Fi is enabled on the device |
+| safeArea | Object | Safe display area in portrait orientation, excluding regions occupied by system UI: `top`, `bottom`, `left`, `right`, `width`, `height` (Number) |
+| miniSDKVersion | String | Version of the Mini Program SDK/runtime |
+| locationAuthorized | Boolean | Whether the user granted location permission to the Mini Program |
+| transparentTitle | Boolean | Whether the current page uses a transparent title bar |
+| locationEnabled | Boolean | Whether system-level location services are enabled |
+| isIphoneXSeries | Boolean | Whether the device has an iPhone X-series form factor |
+| microphoneAuthorized | Boolean | Whether microphone permission has been granted |
+| cameraAuthorized | Boolean | Whether camera permission has been granted |
+| screen | Object | Screen dimensions: `width`, `height` (Number) |
+| griverVersion | String | Version of the Griver Mini Program runtime/framework |
 
 ## Code Example
 

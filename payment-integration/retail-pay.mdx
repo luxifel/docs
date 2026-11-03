@@ -49,10 +49,10 @@ This flow is designed for **in-store payments**, **POS systems**, **kiosks**, an
   </Step>
 
   <Step title="Process Payment">
-    Rebell processes the payment and returns:
-    - `SUCCESS` (final)
-    - `PROCESSING` (requires polling)
-    - `FAIL` (rejected or invalid code)
+    Rebell processes the payment and returns `result.resultStatus`:
+    - `S` — `SUCCESS` (final)
+    - `U` — e.g. `PAYMENT_IN_PROCESS`, `NEED_RISK_CHALLENGE`, `UNKNOWN_EXCEPTION` (requires polling)
+    - `F` — rejected or invalid code (e.g. `INVALID_CODE`, `AUTH_CODE_ALREADY_USED`, `RISK_REJECT`)
   </Step>
 
   <Step title="Webhook Notification">
@@ -76,12 +76,12 @@ sequenceDiagram
     Customer->>POS: Shows QR/Barcode (paymentAuthCode)
     POS->>MerchantBackend: Send paymentAuthCode + amount
     MerchantBackend->>Rebell: POST /v1/payments/retailPay
-    Rebell->>MerchantBackend: Initial result (SUCCESS / PROCESSING / FAIL)
+    Rebell->>MerchantBackend: Initial result (S / U / F)
 
     alt Payment SUCCESS
         MerchantBackend->>POS: Display payment approved
-    else Payment PROCESSING
-        loop Poll every 3 seconds
+    else Payment pending (U)
+        loop Poll every 5 seconds, up to 1 minute
             MerchantBackend->>Rebell: POST /v1/payments/inquiryPayment
             Rebell->>MerchantBackend: Payment status
         end
@@ -89,7 +89,7 @@ sequenceDiagram
         MerchantBackend->>POS: Display payment failed
     end
 
-    Rebell->>MerchantBackend: Webhook: payment.succeeded / payment.failed
+    Rebell->>MerchantBackend: notifyPayment (paymentStatus SUCCESS / FAIL)
     MerchantBackend->>POS: Update order status and print receipt
 ```
 
@@ -134,24 +134,40 @@ Content-Type: application/json
       Always "EUR"
     </ParamField>
 
-    <ParamField path="value" type="integer" required>
-      Amount in minor units (e.g., 1250 → €12.50)
+    <ParamField path="value" type="string" required>
+      Amount in minor units, as a string (e.g., `"1250"` → €12.50)
     </ParamField>
   </Expandable>
 </ParamField>
 
-<ParamField path="order" type="object">
+<ParamField path="order" type="object" required>
   Order details
 
   <Expandable title="properties">
-    <ParamField path="orderDescription" type="string">
-      Description shown on merchant receipt
+    <ParamField path="orderDescription" type="string" required>
+      Description shown in the transaction history (max 256)
+    </ParamField>
+
+    <ParamField path="latitude" type="string" required>
+      Latitude of the transaction location
+    </ParamField>
+
+    <ParamField path="longitude" type="string" required>
+      Longitude of the transaction location
+    </ParamField>
+
+    <ParamField path="transactionAddress" type="string" required>
+      `city||street||postCode||countryShortName||country`
     </ParamField>
 
     <ParamField path="merchant.store.externalStoreId" type="string">
-      Useful for multi-store setups
+      Store ID in the merchant system (required when `merchant.store` is sent)
     </ParamField>
   </Expandable>
+</ParamField>
+
+<ParamField path="paymentNotifyUrl" type="string">
+  URL that receives the [payment notification](/openapis/v1/payments/notifyPayment)
 </ParamField>
 
 **Example Request:**
@@ -163,10 +179,14 @@ Content-Type: application/json
   "paymentAuthCode": "281012020262467128",
   "paymentAmount": {
     "currency": "EUR",
-    "value": 1250
+    "value": "1250"
   },
+  "paymentNotifyUrl": "https://merchant.example.com/webhooks/rebell",
   "order": {
     "orderDescription": "Cappuccino and croissant",
+    "latitude": "45.46354358273707",
+    "longitude": "9.191480639624396",
+    "transactionAddress": "Torino||Corso Duca degli Abruzzi,24||10129||IT||Italy",
     "merchant": {
       "store": {
         "externalStoreId": "STORE-001"
@@ -183,7 +203,7 @@ Content-Type: application/json
 
   <Expandable title="properties">
     <ResponseField name="resultCode" type="string">
-      Result code (SUCCESS, PROCESSING, PAYMENT_FAIL, etc.)
+      Result code (`SUCCESS`, `PAYMENT_IN_PROCESS`, `RISK_REJECT`, etc.). See the [full list](/openapis/v1/payments/retailPay#result-codes)
     </ResponseField>
 
     <ResponseField name="resultStatus" type="string">
@@ -197,7 +217,19 @@ Content-Type: application/json
 </ResponseField>
 
 <ResponseField name="paymentId" type="string">
-  Rebell's unique payment identifier (present on SUCCESS or PROCESSING)
+  Rebell's unique payment identifier
+</ResponseField>
+
+<ResponseField name="paymentRequestId" type="string">
+  Echo of the request ID
+</ResponseField>
+
+<ResponseField name="paymentTime" type="string">
+  Payment success time (ISO 8601)
+</ResponseField>
+
+<ResponseField name="paymentAmount" type="object">
+  Payment amount
 </ResponseField>
 
 **Response Examples:**
@@ -217,7 +249,7 @@ Content-Type: application/json
 ```json Processing
 {
   "result": {
-    "resultCode": "PROCESSING",
+    "resultCode": "PAYMENT_IN_PROCESS",
     "resultStatus": "U"
   },
   "paymentId": "20240321000123456789"
@@ -227,9 +259,9 @@ Content-Type: application/json
 ```json Failure
 {
   "result": {
-    "resultCode": "PAYMENT_FAIL",
+    "resultCode": "USER_AMOUNT_EXCEED_LIMIT",
     "resultStatus": "F",
-    "resultMessage": "User balance insufficient"
+    "resultMessage": "Payment amount exceeds user's accumulated amount limit"
   }
 }
 ```
@@ -248,32 +280,35 @@ Content-Type: application/json
 - No need to wait for webhook (though you'll still receive one)
 </Check>
 
-### When Rebell Returns PROCESSING
+### When Rebell Returns a Pending Status (`U`)
 
 <Warning>
 **Payment is pending - action required**
 
 Merchant MUST:
-- Start polling `inquiryPayment` API every 3-5 seconds
-- Continue polling for up to 30 seconds or until webhook is received
+- Start polling the `inquiryPayment` API every 5 seconds
+- Continue polling for up to 1 minute or until the webhook is received
+- For `NEED_RISK_CHALLENGE`, ask the customer to confirm the payment in the Rebell app
 - Treat the payment as PENDING until resolved
 - Display "Awaiting confirmation..." message on POS
 </Warning>
 
 ```javascript Example Polling Logic
 async function handleProcessingPayment(paymentId) {
-  const maxAttempts = 10; // 30 seconds with 3-second intervals
+  const maxAttempts = 12; // 1 minute with 5-second intervals
   let attempts = 0;
 
   while (attempts < maxAttempts) {
-    await new Promise(resolve => setTimeout(resolve, 3000)); // Wait 3 seconds
+    await new Promise(resolve => setTimeout(resolve, 5000)); // Wait 5 seconds
 
-    const status = await inquiryPayment(paymentId);
+    const res = await inquiryPayment(paymentId);
 
-    if (status.resultStatus === 'S') {
-      return 'SUCCESS';
-    } else if (status.resultStatus === 'F') {
-      return 'FAILED';
+    if (res.result.resultStatus === 'S') {
+      if (res.paymentStatus === 'SUCCESS') return 'SUCCESS';
+      if (res.paymentStatus === 'FAIL') return 'FAILED';
+      // PROCESSING: keep polling
+    } else if (res.result.resultCode === 'ORDER_NOT_EXIST') {
+      return 'FAILED'; // payment not accepted
     }
 
     attempts++;
@@ -320,7 +355,7 @@ async function handleProcessingPayment(paymentId) {
   </Accordion>
 
   <Accordion title="User Rejected Payment">
-    **ResultCode:** `PAYMENT_REJECTED`
+    **Symptom:** The payment stays pending and then ends with `paymentStatus` `FAIL`.
 
     **Cause:** User explicitly denied the transaction in the app
 
@@ -371,7 +406,7 @@ Create a smooth checkout experience:
   </Card>
 
   <Card title="Processing Indicator" icon="spinner">
-    If PROCESSING, show a spinner with "Awaiting confirmation..." message
+    If the result is pending (`U`), show a spinner with "Awaiting confirmation..." message
   </Card>
 
   <Card title="Error Messages" icon="triangle-exclamation">
@@ -379,7 +414,7 @@ Create a smooth checkout experience:
   </Card>
 
   <Card title="Timeout Handling" icon="clock">
-    Avoid blocking the cashier longer than 30-40 seconds. Offer alternatives.
+    Avoid blocking the cashier longer than the 1-minute polling window. Offer alternatives.
   </Card>
 </CardGroup>
 
@@ -394,7 +429,7 @@ Before going live, test these scenarios in sandbox:
 
 <Checks>
   - Successful payment with immediate SUCCESS response
-  - Payment with PROCESSING status (test polling logic)
+  - Payment with a pending (`U`) status, e.g. `PAYMENT_IN_PROCESS` (test polling logic)
   - Invalid/expired payment code handling
   - Insufficient balance scenario
   - User rejection scenario

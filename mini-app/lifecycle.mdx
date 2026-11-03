@@ -223,6 +223,8 @@ Submission involves:
   </Step>
 </Steps>
 
+Each upload from Mini Program Studio creates a new **development version** on the platform; a newer upload does not overwrite an older one. Only a **Mini Program admin** can select an uploaded version and apply for review.
+
 <Warning>
 Submission **freezes** the version being reviewed. Further changes require creating a new version.
 </Warning>
@@ -297,6 +299,13 @@ Publishing:
 <Warning>
 Publication is an **explicit action** and does not occur automatically after approval.
 </Warning>
+
+Once review is complete, the Mini Program admin releases the approved version and can choose between:
+
+| Release type | Description |
+|--------------|-------------|
+| **Staged release** | The new version is rolled out progressively to a portion of users |
+| **Full release** | The new version is made available to all users at once |
 
 ### Pre-Publication Checklist
 
@@ -392,9 +401,9 @@ Versioning and rollback are essential for safe long-term operation. Always maint
 | Create | Merchant |
 | Develop | Merchant |
 | Test | Merchant |
-| Submit | Merchant |
+| Submit | Merchant (Mini Program admin) |
 | Review | Rebell |
-| Publish | Merchant |
+| Publish | Merchant (Mini Program admin) |
 | Maintain | Merchant |
 
 ## Lifecycle State Diagram

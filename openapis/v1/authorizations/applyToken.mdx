@@ -7,8 +7,10 @@ description: Exchange authorization codes for access tokens or refresh expired t
 
 Obtains access tokens. Supports two use cases:
 
-1. **Authorization Code Exchange**: Exchange an `authCode` for an `accessToken` following Mini Program user authentication
-2. **Token Refresh**: Use a `refreshToken` to obtain a new `accessToken` independently
+1. **Authorization Code Exchange**: after your server receives an `authCode` from the Mini Program ([`my.getAuthCode`](/jsapi/open-capabilities/my.getAuthCode)), exchange it for an `accessToken`. In agreement scenarios this is generally used together with [Prepare](/openapis/v1/authorizations/prepare).
+2. **Token Refresh**: when the original token expires, use the `refreshToken` to obtain a new `accessToken`. This can be used independently, without further user interaction.
+
+See [User Authorization](/mini-app/backend-authentication) for the end-to-end flow.
 
 ## Request Parameters
 
@@ -33,7 +35,8 @@ Obtains access tokens. Supports two use cases:
 </ParamField>
 
 <ParamField body="extendInfo" type="string">
-  Extended information for wallet and merchant configuration. Should include `customerBelongsTo` field mapping to the wallet site name in Mini Program scenarios.
+  Extended information (JSON string). Key:
+  - `customerBelongsTo`: the e-wallet the customer uses, corresponding to the `siteName` returned by the [`my.getSiteInfo`](/jsapi/alipay-connect/my.getSiteInfo) JSAPI. **Mandatory in the Mini Program scenario.** Example: `"{\"customerBelongsTo\":\"siteNameExample\"}"`
 </ParamField>
 
 ## Response Parameters
@@ -43,37 +46,113 @@ Obtains access tokens. Supports two use cases:
 </ResponseField>
 
 <ResponseField name="accessToken" type="string">
-  Token for accessing user resources within the authorized scope.
+  Token for accessing the user's resources within the authorized scope. Returned when `result.resultStatus` is `S`.
 </ResponseField>
 
 <ResponseField name="accessTokenExpiryTime" type="string">
-  Access token expiration time in ISO 8601 format.
+  Access token expiration time (ISO 8601). Returned when `result.resultStatus` is `S`. After this time the token is invalid and can no longer be used (for example, to deduct from the user's account).
 </ResponseField>
 
 <ResponseField name="refreshToken" type="string">
-  Token for obtaining new access tokens when the current one expires.
+  Token used to obtain a new access token when the current one expires, without further user interaction. Returned when `result.resultStatus` is `S`.
 </ResponseField>
 
 <ResponseField name="refreshTokenExpiryTime" type="string">
-  Refresh token expiration time. After this, the user must re-authorize.
+  Refresh token expiration time (ISO 8601). Returned when `result.resultStatus` is `S`. After this time the refresh token can no longer be used and the user must authorize again.
 </ResponseField>
 
 <ResponseField name="customerId" type="string">
-  Resource owner identifier.
+  Resource owner ID: the user ID, the app ID of the merchant's application, or the merchant ID.
 </ResponseField>
 
 <ResponseField name="extendInfo" type="string">
   Extended response information.
 </ResponseField>
 
+<ResponseField name="agreementContractId" type="string">
+  Agreement contract ID, globally unique. Returned in agreement scenarios. Example: `20251230111215800000REBLW3IT198000006315`
+</ResponseField>
+
+## Result Handling
+
+- `result.resultStatus` is `S`: the token was issued. Use `accessToken` to access the user's resources within the granted scope until `accessTokenExpiryTime`, and use `refreshToken` to get a new access token until `refreshTokenExpiryTime`.
+- `result.resultStatus` is `F` or `U`: the request failed. Guide the user to try again (for an expired or used `authCode`, call `my.getAuthCode` again to get a new code).
+
 ## Result Codes
 
 | resultStatus | resultCode | Description |
 |-------------|-----------|-------------|
-| `S` | `SUCCESS` | Token issued successfully |
-| `F` | `PARAM_ILLEGAL` | Invalid parameters |
-| `F` | `INVALID_AUTH_CLIENT` | Client authentication failed |
-| `F` | `EXPIRED_CODE` | Authorization code no longer valid |
-| `F` | `USED_REFRESH_TOKEN` | Refresh token already consumed |
-| `U` | `UNKNOWN_EXCEPTION` | Unknown error occurred |
-| `U` | `REQUEST_TRAFFIC_EXCEED_LIMIT` | Rate limit exceeded |
+| `S` | `SUCCESS` | Success |
+| `U` | `UNKNOWN_EXCEPTION` | The API call failed for unknown reasons |
+| `U` | `REQUEST_TRAFFIC_EXCEED_LIMIT` | The request traffic exceeds the limit |
+| `F` | `PROCESS_FAIL` | A general business failure occurred. Do not retry |
+| `F` | `PARAM_ILLEGAL` | Illegal parameters (e.g. non-numeric input, invalid date) |
+| `F` | `ACCESS_DENIED` | Access is denied |
+| `F` | `INVALID_API` | The called API is invalid or not active |
+| `F` | `AUTH_CLIENT_UNSUPPORTED_GRANT_TYPE` | The auth client does not support this grant type |
+| `F` | `INVALID_AUTH_CLIENT` | The auth client is invalid |
+| `F` | `INVALID_AUTH_CLIENT_STATUS` | Invalid auth client status |
+| `F` | `INVALID_REFRESH_TOKEN` | The refresh token is invalid |
+| `F` | `EXPIRED_REFRESH_TOKEN` | The refresh token is expired |
+| `F` | `USED_REFRESH_TOKEN` | The refresh token has been used |
+| `F` | `INVALID_CODE` | The authorization code is invalid |
+| `F` | `USED_CODE` | The authorization code has been used |
+| `F` | `EXPIRED_CODE` | The authorization code is expired |
+| `F` | `REFERENCE_CLIENT_ID_NOT_MATCH` | The reference client ID does not match |
+| `F` | `EXPIRED_AGENT_TOKEN` | The Mini Program access token is expired |
+| `F` | `INVALID_AGENT_TOKEN` | The Mini Program access token is invalid |
+
+## Sample
+
+```mermaid
+sequenceDiagram
+    participant MP as Mini Program
+    participant Wallet as Rebell SuperApp
+    participant Server as Merchant Server
+    participant API as Rebell OpenAPI
+
+    MP->>Wallet: my.getAuthCode (scopes)
+    Wallet-->>MP: authCode
+    MP->>Server: authCode
+    Server->>API: POST /v1/authorizations/applyToken
+    API-->>Server: accessToken, refreshToken, customerId
+```
+
+### Request
+
+<CodeGroup>
+```json Using authCode
+{
+  "grantType": "AUTHORIZATION_CODE",
+  "authCode": "2810111301lGZcM9CjlF91WH00039190xxxx",
+  "extendInfo": "{\"customerBelongsTo\":\"siteNameExample\"}"
+}
+```
+
+```json Using refreshToken
+{
+  "grantType": "REFRESH_TOKEN",
+  "refreshToken": "2810100334F62CBC577F468AAC87CFC6C9107811xxxx",
+  "extendInfo": "{\"customerBelongsTo\":\"siteNameExample\"}"
+}
+```
+</CodeGroup>
+
+### Response
+
+```json
+{
+  "result": {
+    "resultCode": "SUCCESS",
+    "resultStatus": "S",
+    "resultMessage": "success"
+  },
+  "accessToken": "281010033AB2F588D14B43238637264FCA5AAF35xxxx",
+  "accessTokenExpiryTime": "2026-06-06T12:12:12+01:00",
+  "refreshToken": "2810100334F62CBC577F468AAC87CFC6C9107811xxxx",
+  "refreshTokenExpiryTime": "2026-06-08T12:12:12+01:00",
+  "customerId": "1000001119398804xxxx"
+}
+```
+
+The merchant can use `accessToken` to access the user's resource scope until `accessTokenExpiryTime`, and `refreshToken` to request a new `accessToken` until `refreshTokenExpiryTime`.

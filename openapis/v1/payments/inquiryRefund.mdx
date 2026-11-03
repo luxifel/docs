@@ -5,7 +5,11 @@ description: Query the status of a refund by refundId or refundRequestId.
 
 `POST /v1/payments/inquiryRefund`
 
-Queries the status of a refund. Use when the refund result cannot be obtained after extended delays. If both `refundId` and `refundRequestId` are provided, `refundId` takes priority.
+Queries the status of a refund. Use it when you have not received the refund result for a long time, or to determine the refund status in asynchronous refund processing. If both `refundId` and `refundRequestId` are provided, `refundId` takes priority and `refundRequestId` is ignored.
+
+<Note>
+**Polling interval:** poll once every **5 seconds**, for up to **1 minute**.
+</Note>
 
 ## Request Parameters
 
@@ -57,9 +61,21 @@ Queries the status of a refund. Use when the refund result cannot be obtained af
   Refund status. Values: `PROCESSING`, `SUCCESS`, `FAIL`
 </ResponseField>
 
-<ResponseField name="contributionAccount" type="string">
-  Account type. Values: `MPA`, `MRBA`. Defaults to `MPA`.
+<ResponseField name="refundFailReason" type="string">
+  Refund failure reason, returned only when `refundStatus` is `FAIL`. Values: `BALANCE_NOT_ENOUGH`, `OTHERS`
 </ResponseField>
+
+<ResponseField name="contributionAccount" type="string">
+  The contribution account of this refund transaction: `MPA` or `MRBA`. Defaults to `MPA` if the merchant did not send it.
+</ResponseField>
+
+## Result Handling
+
+| resultStatus | Meaning and action |
+|--------------|--------------------|
+| `S` | The inquiry succeeded. Check `refundStatus`: `PROCESSING` (still processing: keep polling), `SUCCESS` or `FAIL`. |
+| `U` | Unknown exception, probably due to system or network issues (`UNKNOWN_EXCEPTION`). Retry. |
+| `F` | The inquiry failed. If `resultCode` is `REFUND_NOT_EXIST`, the refund was not accepted and can be treated as failed. For other failures, manual intervention is recommended. |
 
 ## Result Codes
 
@@ -69,3 +85,37 @@ Queries the status of a refund. Use when the refund result cannot be obtained af
 | `F` | `PARAM_ILLEGAL` | Invalid parameters |
 | `F` | `REFUND_NOT_EXIST` | Refund not yet accepted or does not exist |
 | `U` | `UNKNOWN_EXCEPTION` | Unknown error occurred |
+
+## Sample
+
+### Request
+
+```json
+{
+  "refundId": "2023120611121280130016600090000xxxx",
+  "refundRequestId": "20230101234567890132xxxx"
+}
+```
+
+### Response
+
+```json
+{
+  "result": {
+    "resultCode": "SUCCESS",
+    "resultStatus": "S",
+    "resultMessage": "Success."
+  },
+  "refundId": "2023120611121280130016600090000xxxx",
+  "refundRequestId": "20230101234567890155555xxxx",
+  "refundAmount": {
+    "value": "100",
+    "currency": "EUR"
+  },
+  "refundReason": "refund reason.",
+  "refundTime": "2023-01-02T12:01:01+01:00",
+  "refundStatus": "FAIL",
+  "refundFailReason": "BALANCE_NOT_ENOUGH",
+  "contributionAccount": "MPA"
+}
+```

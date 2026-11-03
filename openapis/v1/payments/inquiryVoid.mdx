@@ -1,6 +1,6 @@
 ---
 title: Inquiry Void
-description: Query the void result by voidId or voidRequestId.
+description: Query the void result by voidId, acquirementId or merchantTransId.
 ---
 
 `POST /v1/payments/inquiryVoid`
@@ -59,3 +59,41 @@ Queries the result of a void operation using the void ID or the original request
 | `F` | `ORDER_UNSUPPORTED_OPERATION` | The order does not support void |
 | `F` | `VOID_BILL_NOT_EXIST` | The void order does not exist |
 | `U` | `UNKNOWN_EXCEPTION` | Unknown error occurred |
+
+## Sample
+
+### Request
+
+```json
+{
+  "voidId": "20191127190741010007013213190",
+  "acquirementId": "201231231313123124",
+  "merchantTransId": "20191127190741010007013213121"
+}
+```
+
+### Response
+
+```json
+{
+  "result": {
+    "resultCode": "SUCCESS",
+    "resultStatus": "S",
+    "resultMessage": "Success"
+  },
+  "acquirementId": "201231231313123124",
+  "merchantTransId": "20191127190741010007013213121",
+  "voidDetails": [
+    {
+      "voidId": "201231231313123124",
+      "voidAmount": {
+        "value": "1000",
+        "currency": "EUR"
+      },
+      "voidedTime": "2021-06-08T12:12:12+01:00",
+      "voidSource": "MERCHANT",
+      "voidStatus": "SUCCESS"
+    }
+  ]
+}
+```

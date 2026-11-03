@@ -5,7 +5,13 @@ description: Webhook endpoint to receive refund result notifications from the wa
 
 `POST /v1/payments/notifyRefund`
 
-A notification endpoint implemented by the merchant. The wallet notifies the merchant of refund results after completing fund processing.
+A notification endpoint **implemented by the merchant** following the specification below. Rebell notifies the merchant of the refund result after the fund processing for the refund succeeds or fails.
+
+All monetary values are expressed in the smallest currency unit (euro cents): 150 EUR is sent as `15000`.
+
+<Info>
+Rebell may send the same notification more than once. Handle it idempotently using `refundRequestId` (see [Idempotency](/openapis/idempotency)).
+</Info>
 
 ## Request Parameters
 
@@ -36,11 +42,13 @@ A notification endpoint implemented by the merchant. The wallet notifies the mer
 </ParamField>
 
 <ParamField body="refundStatus" type="string">
-  Refund status. Values: `SUCCESS`, `FAIL`, `PROCESSING`
+  Refund status:
+  - `SUCCESS`: the refund succeeded
+  - `FAIL`: the refund failed
 </ParamField>
 
 <ParamField body="contributionAccount" type="string">
-  Account type. Values: `MPA`, `MRBA`. Defaults to `MPA`.
+  The contribution account of this refund transaction: `MPA` or `MRBA`. Defaults to `MPA` if the merchant did not send it in the refund request.
 </ParamField>
 
 ## Response Parameters
@@ -49,9 +57,42 @@ A notification endpoint implemented by the merchant. The wallet notifies the mer
   Standard result object with `resultCode`, `resultStatus`, `resultMessage`
 </ResponseField>
 
+Return `resultStatus` = `S` to confirm that you have received the notification.
+
 ## Result Codes
 
 | resultStatus | resultCode | Description |
 |-------------|-----------|-------------|
 | `S` | `SUCCESS` | Notification acknowledged |
 | `U` | `UNKNOWN_EXCEPTION` | Unknown error occurred |
+
+## Sample
+
+### Request
+
+```json
+{
+  "refundId": "2023120611121280130016600090000xxxx",
+  "refundRequestId": "20230101234567890155555xxxx",
+  "refundAmount": {
+    "value": "100",
+    "currency": "EUR"
+  },
+  "refundReason": "refund reason.",
+  "refundTime": "2023-01-02T12:01:01+01:00",
+  "refundStatus": "SUCCESS",
+  "contributionAccount": "MPA"
+}
+```
+
+### Response
+
+```json
+{
+  "result": {
+    "resultCode": "SUCCESS",
+    "resultStatus": "S",
+    "resultMessage": "Success."
+  }
+}
+```
