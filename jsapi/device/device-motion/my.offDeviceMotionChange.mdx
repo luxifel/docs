@@ -1,0 +1,33 @@
+---
+title: my.offDeviceMotionChange
+description: Stop listening for device orientation change events.
+---
+
+Use this API to remove listeners registered with `my.onDeviceMotionChange`.
+
+## Parameters
+
+| Type | Required | Description |
+|------|----------|-------------|
+| Function listener | No | The listener passed to `my.onDeviceMotionChange`. If omitted, all listeners are removed |
+
+## Code Example
+
+```javascript
+// Remove a specific listener
+my.offDeviceMotionChange(this.onMotion);
+
+// Remove all listeners
+my.offDeviceMotionChange();
+```
+
+## Related APIs
+
+<CardGroup cols={2}>
+  <Card title="my.onDeviceMotionChange" icon="mobile-screen" href="/jsapi/device/device-motion/my.onDeviceMotionChange">
+    Listen for orientation changes
+  </Card>
+  <Card title="my.stopDeviceMotionListening" icon="circle-stop" href="/jsapi/device/device-motion/my.stopDeviceMotionListening">
+    Stop listening
+  </Card>
+</CardGroup>

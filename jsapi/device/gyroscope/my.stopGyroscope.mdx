@@ -1,0 +1,35 @@
+---
+title: my.stopGyroscope
+description: Stop listening for gyroscope data.
+---
+
+Use this API to stop listening for gyroscope data.
+
+## Parameters
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| success | Function | No | Callback on success |
+| fail | Function | No | Callback on failure. Receives `error` (Number, error code) and `errorMessage` (String) |
+| complete | Function | No | Callback that always executes |
+
+## Code Example
+
+```javascript
+my.stopGyroscope({
+  success() {
+    console.log('Gyroscope stopped');
+  }
+});
+```
+
+## Related APIs
+
+<CardGroup cols={2}>
+  <Card title="my.startGyroscope" icon="play" href="/jsapi/device/gyroscope/my.startGyroscope">
+    Start the gyroscope
+  </Card>
+  <Card title="my.offGyroscopeChange" icon="circle-stop" href="/jsapi/device/gyroscope/my.offGyroscopeChange">
+    Remove gyroscope listeners
+  </Card>
+</CardGroup>

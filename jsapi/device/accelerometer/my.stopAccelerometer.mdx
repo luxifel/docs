@@ -1,0 +1,35 @@
+---
+title: my.stopAccelerometer
+description: Stop receiving accelerometer data.
+---
+
+Use this API to stop receiving accelerometer data. After it is called, the Mini Program no longer receives accelerometer change events.
+
+## Parameters
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| success | Function | No | Callback on success |
+| fail | Function | No | Callback on failure. Receives `error` (Number, error code) and `errorMessage` (String) |
+| complete | Function | No | Callback that always executes |
+
+## Code Example
+
+```javascript
+my.stopAccelerometer({
+  success() {
+    console.log('Accelerometer stopped');
+  }
+});
+```
+
+## Related APIs
+
+<CardGroup cols={2}>
+  <Card title="my.startAccelerometer" icon="play" href="/jsapi/device/accelerometer/my.startAccelerometer">
+    Start the accelerometer
+  </Card>
+  <Card title="my.onAccelerometerChange" icon="wave-square" href="/jsapi/device/accelerometer/my.onAccelerometerChange">
+    Listen for accelerometer data
+  </Card>
+</CardGroup>

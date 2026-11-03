@@ -58,52 +58,96 @@ Page({
 
 ## Supported APIs
 
+The following JSAPIs are supported through the JS bridge (the list is updated over time):
+
 <AccordionGroup>
-  <Accordion title="Navigation">
-    - `navigateTo` - Navigate to a new page
-    - `navigateBack` - Navigate back
-    - `redirectTo` - Redirect to a page
-    - `reLaunch` - Relaunch the app
-    - `switchTab` - Switch to a tab page
+  <Accordion title="Basic">
+    - `getAppIdSync` - Get the Mini Program App ID synchronously
   </Accordion>
 
-  <Accordion title="UI Elements">
-    - `alert` - Show alert dialog
-    - `confirm` - Show confirmation dialog
-    - `showToast` - Show toast message
-    - `showLoading` - Show loading indicator
-    - `hideLoading` - Hide loading indicator
-    - `showActionSheet` - Show action sheet
+  <Accordion title="Navigation Bar">
+    - `hideBackHome` - Hide the back-to-home button
+    - `hideNavigationBarLoading` - Hide navigation bar loading
+    - `setNavigationBar` - Set the navigation bar text and style
+    - `showNavigationBarLoading` - Show navigation bar loading
+  </Accordion>
+
+  <Accordion title="Tab Bar">
+    - `hideTabBar` - Hide the tab bar
+    - `setTabBarStyle` - Set the tab bar style
+  </Accordion>
+
+  <Accordion title="Route">
+    - `switchTab` - Jump to a tab bar page and close all non-tab pages
+    - `navigateTo` - Keep the current page and open another page
+    - `reLaunch` - Close all pages and open the specified page
+    - `navigateBack` - Return to the previous page(s)
+    - `redirectTo` - Close the current page and open another page
+  </Accordion>
+
+  <Accordion title="Feedback">
+    - `alert` - Alert box
+    - `confirm` - Confirm box
+    - `prompt` - Prompt box
+    - `showToast` - Show a toast
+    - `hideToast` - Hide the toast
+    - `showLoading` - Show the loading hint
+    - `hideLoading` - Hide the loading hint
+    - `showActionSheet` - Display an action menu
+  </Accordion>
+
+  <Accordion title="Pull-down Refresh">
+    - `onPullDownRefresh` - Page handler for the pull-to-refresh event
+    - `stopPullDownRefresh` - Stop pull-to-refresh on the current page
+    - `startPullDownRefresh` - Start pull-to-refresh
+  </Accordion>
+
+  <Accordion title="Other UI">
+    - `createAnimation` - Create an animation instance
+    - `hideKeyboard` - Hide the keyboard
+    - `pageScrollTo` - Scroll to a position on the page
+    - `setBackgroundColor` - Set the background color
+    - `setCanPullDown` - Set whether the page supports pull-down
   </Accordion>
 
   <Accordion title="Storage">
     - `setStorage` - Store data
-    - `getStorage` - Retrieve data
-    - `removeStorage` - Remove data
-    - `clearStorage` - Clear all data
+    - `setStorageSync` - Store data synchronously
+    - `getStorage` - Get cached data
+    - `getStorageSync` - Get cached data synchronously
+    - `removeStorage` - Remove cached data
+    - `removeStorageSync` - Remove cached data synchronously
+    - `clearStorage` - Clear the local cache
+    - `clearStorageSync` - Clear the local cache synchronously
   </Accordion>
 
   <Accordion title="Location">
-    - `getLocation` - Get current location
-    - `openLocation` - Open location in map
-    - `chooseLocation` - Choose a location
+    - `getLocation` - Get the user's current location
   </Accordion>
 
   <Accordion title="Network">
-    - `request` - Make HTTP requests
-    - `uploadFile` - Upload files
-    - `downloadFile` - Download files
+    - `request` - Network request
+    - `getNetworkType` - Get the current network status
   </Accordion>
 
-  <Accordion title="System">
+  <Accordion title="Device">
     - `getSystemInfo` - Get system information
-    - `getNetworkType` - Get network type
-    - `scan` - Scan QR codes
+    - `getClipboard` - Get clipboard data
+    - `setClipboard` - Set clipboard data
+    - `showAuthGuide` - Guide the user to grant a permission
+    - `scan` - Scan a QR code or barcode
+    - `onMemoryWarning` - Listen for low-memory warnings
+    - `offMemoryWarning` - Stop listening for low-memory warnings
   </Accordion>
 
-  <Accordion title="Payment">
-    - `tradePay` - Process payments
-    - `signContract` - Sign contracts
+  <Accordion title="Web View">
+    - `createWebViewContext` - Create a context to send messages to a web-view
+  </Accordion>
+
+  <Accordion title="Open Capabilities">
+    - `getAuthCode` - Get an authorization code
+    - `getOpenUserInfo` - Get basic user information
+    - `tradePay` - Start a payment
   </Accordion>
 </AccordionGroup>
 

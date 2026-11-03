@@ -288,9 +288,9 @@ H5 Mini Apps support only a **subset** of the JSAPI available to Native Mini App
 
   <Accordion title="Trigger a payment">
     ```javascript
-    // tradeNO must come from your backend
+    // paymentUrl must come from your backend (redirectActionForm.redirectUrl of /v1/payments/pay)
     my.tradePay({
-      tradeNO: '<payment reference from your backend>',
+      paymentUrl: '<cashier URL from your backend>',
       success: (res) => {
         if (res.resultCode === '9000') {
           window.location.href = '/success';
@@ -324,10 +324,10 @@ Payment flow in an H5 Mini App:
     Your page sends order details to your backend via `fetch` or `XMLHttpRequest`
   </Step>
   <Step title="Backend creates payment">
-    Your backend calls the Rebell Payment API and returns a `tradeNO`
+    Your backend calls the Rebell Payment API ([`/v1/payments/pay`](/openapis/v1/payments/pay)) and returns the cashier URL (`redirectActionForm.redirectUrl`)
   </Step>
   <Step title="Call my.tradePay">
-    Pass the `tradeNO` to `my.tradePay` — Rebell handles the rest
+    Pass it as `paymentUrl` to `my.tradePay` — Rebell handles the rest
   </Step>
   <Step title="Handle result">
     On success, redirect or update the page. Your backend also receives a webhook.
@@ -342,11 +342,11 @@ async function initiatePayment(orderData) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(orderData),
   });
-  const { tradeNO } = await response.json();
+  const { paymentUrl } = await response.json();
 
   // 2. Open Rebell payment UI
   my.tradePay({
-    tradeNO,
+    paymentUrl,
     success: (res) => {
       if (res.resultCode === '9000') {
         window.location.href = '/order/success';

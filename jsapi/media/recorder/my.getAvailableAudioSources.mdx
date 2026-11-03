@@ -1,0 +1,47 @@
+---
+title: my.getAvailableAudioSources
+description: Get the available audio input sources.
+---
+
+Returns the audio input sources available for recording. Pass one of them as `audioSource` to `RecorderManager.start` (see [my.getRecorderManager](/jsapi/media/recorder/my.getRecorderManager)).
+
+## Parameters
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| success | Function | No | Callback on success |
+| fail | Function | No | Callback on failure |
+| complete | Function | No | Callback that always executes |
+
+## Success Callback
+
+| Property | Type | Description |
+|----------|------|-------------|
+| audioSources | Array\<String\> | Supported audio input sources (see below) |
+
+### audioSources Values
+
+| Value | Description |
+|-------|-------------|
+| `auto` | Automatic: the phone microphone by default, the headphone microphone when headphones are connected. All platforms |
+| `buildInMic` | Phone microphone. iOS only |
+| `headsetMic` | Headphone microphone. iOS only |
+| `mic` | Microphone: the phone microphone without headphones, the headphone microphone when connected. Android only |
+
+## Code Example
+
+```javascript
+my.getAvailableAudioSources({
+  success: (res) => {
+    console.log('Audio sources:', res.audioSources);
+  }
+});
+```
+
+## Related APIs
+
+<CardGroup cols={2}>
+  <Card title="my.getRecorderManager" icon="microphone" href="/jsapi/media/recorder/my.getRecorderManager">
+    Record audio
+  </Card>
+</CardGroup>

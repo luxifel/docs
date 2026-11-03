@@ -110,7 +110,8 @@
                   "jsapi/ui/navigation-bar/my.setNavigationBar",
                   "jsapi/ui/navigation-bar/my.showNavigationBarLoading",
                   "jsapi/ui/navigation-bar/my.hideNavigationBarLoading",
-                  "jsapi/ui/navigation-bar/my.hideBackHome"
+                  "jsapi/ui/navigation-bar/my.hideBackHome",
+                  "jsapi/ui/navigation-bar/my.getMenuButtonBoundingClientRect"
                 ]
               },
               {
@@ -223,7 +224,21 @@
               {
                 "group": "Video",
                 "pages": [
-                  "jsapi/media/video/my.chooseVideo"
+                  "jsapi/media/video/my.chooseVideo",
+                  "jsapi/media/video/my.createVideoContext"
+                ]
+              },
+              {
+                "group": "Audio",
+                "pages": [
+                  "jsapi/media/audio/my.createInnerAudioContext"
+                ]
+              },
+              {
+                "group": "Recorder",
+                "pages": [
+                  "jsapi/media/recorder/my.getRecorderManager",
+                  "jsapi/media/recorder/my.getAvailableAudioSources"
                 ]
               },
               {
@@ -305,7 +320,9 @@
               {
                 "group": "Network Status",
                 "pages": [
-                  "jsapi/device/network-status/my.getNetworkType"
+                  "jsapi/device/network-status/my.getNetworkType",
+                  "jsapi/device/network-status/my.onNetworkStatusChange",
+                  "jsapi/device/network-status/my.offNetworkStatusChange"
                 ]
               },
               {
@@ -340,7 +357,8 @@
                 "pages": [
                   "jsapi/device/accelerometer/my.onAccelerometerChange",
                   "jsapi/device/accelerometer/my.offAccelerometerChange",
-                  "jsapi/device/accelerometer/my.startAccelerometer"
+                  "jsapi/device/accelerometer/my.startAccelerometer",
+                  "jsapi/device/accelerometer/my.stopAccelerometer"
                 ]
               },
               {
@@ -348,7 +366,26 @@
                 "pages": [
                   "jsapi/device/compass/my.onCompassChange",
                   "jsapi/device/compass/my.offCompassChange",
-                  "jsapi/device/compass/my.startCompass"
+                  "jsapi/device/compass/my.startCompass",
+                  "jsapi/device/compass/my.stopCompass"
+                ]
+              },
+              {
+                "group": "Gyroscope",
+                "pages": [
+                  "jsapi/device/gyroscope/my.onGyroscopeChange",
+                  "jsapi/device/gyroscope/my.offGyroscopeChange",
+                  "jsapi/device/gyroscope/my.startGyroscope",
+                  "jsapi/device/gyroscope/my.stopGyroscope"
+                ]
+              },
+              {
+                "group": "Device Motion",
+                "pages": [
+                  "jsapi/device/device-motion/my.onDeviceMotionChange",
+                  "jsapi/device/device-motion/my.offDeviceMotionChange",
+                  "jsapi/device/device-motion/my.startDeviceMotionListening",
+                  "jsapi/device/device-motion/my.stopDeviceMotionListening"
                 ]
               },
               {
@@ -368,7 +405,8 @@
                 "group": "Screen Capture",
                 "pages": [
                   "jsapi/device/capture-screen/my.onUserCaptureScreen",
-                  "jsapi/device/capture-screen/my.offUserCaptureScreen"
+                  "jsapi/device/capture-screen/my.offUserCaptureScreen",
+                  "jsapi/device/capture-screen/allowSystemSnapshot"
                 ]
               },
               {
@@ -505,7 +543,8 @@
               "jsapi/open-capabilities/my.getAuthCode",
               "jsapi/open-capabilities/my.getOpenUserInfo",
               "jsapi/open-capabilities/my.tradePay",
-              "jsapi/open-capabilities/my.signContract"
+              "jsapi/open-capabilities/my.signContract",
+              "jsapi/open-capabilities/my.isUserLogin"
             ]
           },
           {
@@ -571,7 +610,8 @@
               {
                 "group": "Users",
                 "pages": [
-                  "openapis/v1/customers/inquiryUserInfo"
+                  "openapis/v1/customers/inquiryUserInfo",
+                  "openapis/v1/customers/inquiryUserInfoByAccessToken"
                 ]
               },
               {

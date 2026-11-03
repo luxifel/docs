@@ -1,0 +1,30 @@
+---
+title: my.offNetworkStatusChange
+description: Stop listening for network status changes.
+---
+
+Use this API to stop listening for network status changes. It is usually paired with `my.onNetworkStatusChange`.
+
+## Parameters
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| listener | Function | No | The listener passed to `my.onNetworkStatusChange`. If omitted, all listeners are removed |
+
+## Code Example
+
+```javascript
+// Remove a specific listener
+my.offNetworkStatusChange(this.onNetworkChange);
+
+// Remove all listeners
+my.offNetworkStatusChange();
+```
+
+## Related APIs
+
+<CardGroup cols={2}>
+  <Card title="my.onNetworkStatusChange" icon="wifi" href="/jsapi/device/network-status/my.onNetworkStatusChange">
+    Listen for network status changes
+  </Card>
+</CardGroup>

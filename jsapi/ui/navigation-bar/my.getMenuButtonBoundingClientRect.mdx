@@ -1,0 +1,74 @@
+---
+title: my.getMenuButtonBoundingClientRect
+description: Get the layout position of the capsule (menu) button and the favorite button.
+---
+
+Retrieves the layout position of the capsule button (top-right) and of the favorite button.
+
+<Note>
+Requires Appx 1.25.4 or higher.
+</Note>
+
+## Parameters
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| success | Function | No | Callback on success |
+| fail | Function | No | Callback on failure |
+| complete | Function | No | Callback that always executes |
+
+## Return Value / Success Callback
+
+| Property | Type | Description |
+|----------|------|-------------|
+| width | Number | Width of the capsule button, in px |
+| height | Number | Height of the capsule button, in px |
+| top | Number | Top edge, in px, from the screen's top-left corner |
+| bottom | Number | Bottom edge, in px, from the screen's top-left corner |
+| left | Number | Left edge, in px, from the screen's top-left corner |
+| right | Number | Right edge, in px, from the screen's top-left corner |
+| favIcon | Object | Position of the favorite button: `width`, `height`, `top`, `bottom`, `left`, `right` (px, from the screen's top-left corner) |
+
+## Error Codes
+
+| Code | Message | Action |
+|------|---------|--------|
+| 1111 | not titleBar | The capsule button may not have finished rendering (on iOS, `left` and similar values may be `0`). Call the API again after a short delay |
+
+## Code Example
+
+```javascript
+Page({
+  onReady() {
+    // Call after the navigation bar has rendered
+    setTimeout(() => {
+      const res = my.getMenuButtonBoundingClientRect();
+      if (res) {
+        console.log('Capsule:', res.top, res.right, 'Favorite:', res.favIcon);
+      }
+    }, 100);
+  }
+});
+```
+
+## FAQ
+
+<AccordionGroup>
+  <Accordion title="How do I get the favorite button position?">
+    Read the `favIcon` object returned by this API. To check whether the Mini Program has been added to favorites, use [my.isCollected](/jsapi/collection/my.isCollected).
+  </Accordion>
+  <Accordion title="Why are the values inaccurate, zero or negative?">
+    On iOS the values can be `0` if the API is called before the capsule button has rendered. Call it with a short delay.
+  </Accordion>
+</AccordionGroup>
+
+## Related APIs
+
+<CardGroup cols={2}>
+  <Card title="my.setNavigationBar" icon="bars" href="/jsapi/ui/navigation-bar/my.setNavigationBar">
+    Set the navigation bar
+  </Card>
+  <Card title="my.isCollected" icon="star" href="/jsapi/collection/my.isCollected">
+    Check favorite status
+  </Card>
+</CardGroup>

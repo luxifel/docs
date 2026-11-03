@@ -18,6 +18,76 @@ Use this API to create an animation instance that can be used to define and expo
 
 Returns an Animation object with chainable methods.
 
+## Animation Instance Methods
+
+Each method returns the animation instance, so calls can be chained. Call `export()` to export the animation data and pass it to the component's `animation` attribute; calling `export()` clears the previous animation operations.
+
+<Note>
+On basic library versions earlier than 1.11.0, initializing the view `animation` attribute as `{}` may cause errors. Initialize it as `null`.
+</Note>
+
+### Style
+
+| Method | Parameters | Description |
+|--------|------------|-------------|
+| opacity | value | Transparency, 0 to 1 |
+| backgroundColor | color | Color value |
+| width | length | Width in px (e.g. 300) |
+| height | length | Height in px |
+| top | length | Top in px |
+| left | length | Left in px |
+| bottom | length | Bottom in px |
+| right | length | Right in px |
+
+### Rotation
+
+| Method | Parameters | Description |
+|--------|------------|-------------|
+| rotate | deg | Rotate clockwise by `deg` (-180 to 180) |
+| rotateX | deg | Rotate on the X axis (-180 to 180) |
+| rotateY | deg | Rotate on the Y axis (-180 to 180) |
+| rotateZ | deg | Rotate on the Z axis (-180 to 180) |
+| rotate3d | (x, y, z, deg) | Same as CSS `rotate3d` |
+
+### Scale
+
+| Method | Parameters | Description |
+|--------|------------|-------------|
+| scale | sx, [sy] | One parameter: scale X and Y by `sx`; two: X by `sx`, Y by `sy` |
+| scaleX | sx | Scale on the X axis |
+| scaleY | sy | Scale on the Y axis |
+| scaleZ | sz | Scale on the Z axis |
+| scale3d | (sx, sy, sz) | Scale on X, Y and Z |
+
+### Translate
+
+| Method | Parameters | Description |
+|--------|------------|-------------|
+| translate | tx, [ty] | One parameter: translate X by `tx`; two: X by `tx`, Y by `ty` |
+| translateX | tx | Translate on the X axis, in px |
+| translateY | ty | Translate on the Y axis, in px |
+| translateZ | tz | Translate on the Z axis, in px |
+| translate3d | (tx, ty, tz) | Translate on X, Y and Z, in px |
+
+### Skew
+
+| Method | Parameters | Description |
+|--------|------------|-------------|
+| skew | ax, [ay] | One parameter: skew X by `ax` degrees; two: X by `ax`, Y by `ay` (-180 to 180) |
+| skewX | ax | Skew X by `ax` degrees (-180 to 180) |
+| skewY | ay | Skew Y by `ay` degrees (-180 to 180) |
+
+### Matrix Transformation
+
+| Method | Parameters | Description |
+|--------|------------|-------------|
+| matrix | (a, b, c, d, tx, ty) | Same as CSS `matrix` |
+| matrix3d | (a1, b1, c1, d1, … a4, b4, c4, d4) | Same as CSS `matrix3d` |
+
+### Animation Queue
+
+After describing a group of animations, call `step()` to close the group. All animations in a group start at the same time, and the next group starts only after the current group ends. `step()` accepts the same configuration object as `my.createAnimation()` to configure the current group.
+
 ## Code Example
 
 ```javascript

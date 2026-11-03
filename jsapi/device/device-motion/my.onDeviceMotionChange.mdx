@@ -1,0 +1,49 @@
+---
+title: my.onDeviceMotionChange
+description: Listen for device orientation change events.
+---
+
+Use this API to listen for device orientation change events. Events are delivered after `my.startDeviceMotionListening` has been called.
+
+## Parameters
+
+| Type | Required | Description |
+|------|----------|-------------|
+| Function listener | Yes | Called when the device orientation changes |
+
+## Listener Callback
+
+| Property | Type | Description |
+|----------|------|-------------|
+| alpha | Number | Rotation around the Z-axis when the device's X/Y axes align with the Earth's. Range `[0, 2π)`; counterclockwise is positive |
+| beta | Number | Rotation around the X-axis when the device's Y/Z axes align with the Earth's. Range `[-π, π)`; positive when the top of the phone faces the Earth's surface or the user |
+| gamma | Number | Rotation around the Y-axis when the device's X/Z axes align with the Earth's. Range `[-π/2, π/2)`; positive when the right side of the phone faces the Earth's surface |
+
+## Code Example
+
+```javascript
+Page({
+  onLoad() {
+    this.onMotion = (res) => {
+      this.setData({ alpha: res.alpha, beta: res.beta, gamma: res.gamma });
+    };
+    my.startDeviceMotionListening({ interval: 'normal' });
+    my.onDeviceMotionChange(this.onMotion);
+  },
+  onUnload() {
+    my.offDeviceMotionChange(this.onMotion);
+    my.stopDeviceMotionListening();
+  }
+});
+```
+
+## Related APIs
+
+<CardGroup cols={2}>
+  <Card title="my.startDeviceMotionListening" icon="play" href="/jsapi/device/device-motion/my.startDeviceMotionListening">
+    Start listening
+  </Card>
+  <Card title="my.offDeviceMotionChange" icon="circle-stop" href="/jsapi/device/device-motion/my.offDeviceMotionChange">
+    Remove listeners
+  </Card>
+</CardGroup>

@@ -1,0 +1,35 @@
+---
+title: my.stopCompass
+description: Stop compass monitoring.
+---
+
+Use this API to stop compass monitoring.
+
+## Parameters
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| success | Function | No | Callback on success |
+| fail | Function | No | Callback on failure. Receives `error` (Number, error code) and `errorMessage` (String) |
+| complete | Function | No | Callback that always executes |
+
+## Code Example
+
+```javascript
+my.stopCompass({
+  success() {
+    console.log('Compass stopped');
+  }
+});
+```
+
+## Related APIs
+
+<CardGroup cols={2}>
+  <Card title="my.startCompass" icon="play" href="/jsapi/device/compass/my.startCompass">
+    Start the compass
+  </Card>
+  <Card title="my.onCompassChange" icon="compass" href="/jsapi/device/compass/my.onCompassChange">
+    Listen for compass data
+  </Card>
+</CardGroup>

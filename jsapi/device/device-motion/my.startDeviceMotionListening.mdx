@@ -1,0 +1,48 @@
+---
+title: my.startDeviceMotionListening
+description: Start listening for device orientation changes.
+---
+
+Use this API to start listening for changes in the device's orientation. Register listeners with `my.onDeviceMotionChange`.
+
+## Parameters
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| interval | String | No | Callback frequency: `game` (~20ms), `ui` (~60ms), `normal` (~200ms). Default: `normal` |
+| success | Function | No | Callback on success |
+| fail | Function | No | Callback on failure |
+| complete | Function | No | Callback that always executes |
+
+## Error Codes
+
+| Code | Description | Action |
+|------|-------------|--------|
+| 1001 | The system doesn't support the relevant capabilities | Try again with a different device |
+
+## Code Example
+
+```javascript
+my.startDeviceMotionListening({
+  interval: 'ui',
+  success() {
+    my.onDeviceMotionChange((res) => {
+      console.log(res.alpha, res.beta, res.gamma);
+    });
+  },
+  fail(err) {
+    console.error(err);
+  }
+});
+```
+
+## Related APIs
+
+<CardGroup cols={2}>
+  <Card title="my.onDeviceMotionChange" icon="mobile-screen" href="/jsapi/device/device-motion/my.onDeviceMotionChange">
+    Listen for orientation changes
+  </Card>
+  <Card title="my.stopDeviceMotionListening" icon="circle-stop" href="/jsapi/device/device-motion/my.stopDeviceMotionListening">
+    Stop listening
+  </Card>
+</CardGroup>

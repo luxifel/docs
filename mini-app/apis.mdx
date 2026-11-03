@@ -193,7 +193,7 @@ Trigger payment flows from the Mini App:
 ```javascript
 // Trigger payment UI
 my.tradePay({
-  tradeNO: 'payment_reference_from_backend',
+  paymentUrl: paymentUrlFromBackend, // redirectActionForm.redirectUrl from /v1/payments/pay
   success: (res) => {
     if (res.resultCode === '9000') {
       // Payment successful - but wait for backend confirmation!

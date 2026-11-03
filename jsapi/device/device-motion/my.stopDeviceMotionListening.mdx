@@ -1,0 +1,41 @@
+---
+title: my.stopDeviceMotionListening
+description: Stop listening for device orientation changes.
+---
+
+Use this API to stop listening for changes in the device's orientation.
+
+## Parameters
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| success | Function | No | Callback on success |
+| fail | Function | No | Callback on failure |
+| complete | Function | No | Callback that always executes |
+
+## Error Codes
+
+| Code | Description | Action |
+|------|-------------|--------|
+| 1000 | Device orientation listening is not enabled | Check that `my.startDeviceMotionListening` was called first |
+
+## Code Example
+
+```javascript
+my.stopDeviceMotionListening({
+  success() {
+    console.log('Stopped');
+  }
+});
+```
+
+## Related APIs
+
+<CardGroup cols={2}>
+  <Card title="my.startDeviceMotionListening" icon="play" href="/jsapi/device/device-motion/my.startDeviceMotionListening">
+    Start listening
+  </Card>
+  <Card title="my.offDeviceMotionChange" icon="circle-stop" href="/jsapi/device/device-motion/my.offDeviceMotionChange">
+    Remove listeners
+  </Card>
+</CardGroup>

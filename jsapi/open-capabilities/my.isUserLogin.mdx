@@ -1,0 +1,62 @@
+---
+title: my.isUserLogin
+description: Check whether the current user is logged in.
+---
+
+Checks whether the current user is logged in to the Rebell SuperApp. This JSAPI is also available to AI Mini Programs.
+
+## Parameters
+
+None (besides the standard `success`, `fail` and `complete` callbacks).
+
+## Success Callback
+
+| Property | Type | Description |
+|----------|------|-------------|
+| success | Boolean | Whether the API call succeeded |
+| userLogin | Boolean | `true` if the user is logged in, `false` otherwise |
+
+`success` describes the result of the call; use `userLogin` to determine the login status after a successful call.
+
+### Response Examples
+
+<CodeGroup>
+```json Logged in
+{
+  "success": true,
+  "userLogin": true
+}
+```
+
+```json Not logged in
+{
+  "success": true,
+  "userLogin": false
+}
+```
+</CodeGroup>
+
+## Code Example
+
+```javascript
+my.isUserLogin({
+  success: (res) => {
+    if (res.success && res.userLogin) {
+      // User is logged in: you can request authorization with my.getAuthCode
+    } else {
+      // User is not logged in
+    }
+  }
+});
+```
+
+## Related APIs
+
+<CardGroup cols={2}>
+  <Card title="my.getAuthCode" icon="key" href="/jsapi/open-capabilities/my.getAuthCode">
+    Request user authorization
+  </Card>
+  <Card title="User Authorization" icon="shield" href="/mini-app/backend-authentication#user-authorization">
+    Authorization flow
+  </Card>
+</CardGroup>

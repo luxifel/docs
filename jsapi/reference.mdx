@@ -41,6 +41,7 @@ APIs for handling app lifecycle events and errors.
 | [my.showNavigationBarLoading](/jsapi/ui/navigation-bar/my.showNavigationBarLoading) | Show navigation bar loading indicator | ✅  | ✅  |
 | [my.hideNavigationBarLoading](/jsapi/ui/navigation-bar/my.hideNavigationBarLoading) | Hide navigation bar loading indicator | ✅  | ✅  |
 | [my.hideBackHome](/jsapi/ui/navigation-bar/my.hideBackHome) | Hide the back to home button | ✅  | ❌ |
+| [my.getMenuButtonBoundingClientRect](/jsapi/ui/navigation-bar/my.getMenuButtonBoundingClientRect) | Get the capsule and favorite button position | ✅  | — |
 
 ### Tab Bar
 
@@ -111,12 +112,21 @@ APIs for handling app lifecycle events and errors.
 | API | Description | DSL | H5+ |
 |-----|-------------|-----|-----|
 | [my.chooseVideo](/jsapi/media/video/my.chooseVideo) | Choose video from album or camera | ✅  | ✅  |
+| [my.createVideoContext](/jsapi/media/video/my.createVideoContext) | Create a video context | ✅  | — |
 
 ### Lottie
 
 | API | Description | DSL | H5+ |
 |-----|-------------|-----|-----|
 | [my.createLottieContext](/jsapi/media/lottie/my.createLottieContext) | Create Lottie animation context | ✅  | ❌ |
+
+### Audio & Recorder
+
+| API | Description | DSL | H5+ |
+|-----|-------------|-----|-----|
+| [my.createInnerAudioContext](/jsapi/media/audio/my.createInnerAudioContext) | Create a foreground audio context | ✅  | — |
+| [my.getRecorderManager](/jsapi/media/recorder/my.getRecorderManager) | Get the audio recording manager | ✅  | — |
+| [my.getAvailableAudioSources](/jsapi/media/recorder/my.getAvailableAudioSources) | Get available audio input sources | ✅  | — |
 
 ## Storage
 
@@ -185,6 +195,8 @@ APIs for handling app lifecycle events and errors.
 |-----|-------------|-----|-----|
 | [my.getSystemInfo](/jsapi/device/system/my.getSystemInfo) | Get system information | ✅  | ✅  |
 | [my.getNetworkType](/jsapi/device/network-status/my.getNetworkType) | Get network type | ✅  | ✅  |
+| [my.onNetworkStatusChange](/jsapi/device/network-status/my.onNetworkStatusChange) | Listen for network status changes | ✅  | — |
+| [my.offNetworkStatusChange](/jsapi/device/network-status/my.offNetworkStatusChange) | Stop listening for network status changes | ✅  | — |
 
 ### Clipboard
 
@@ -199,8 +211,20 @@ APIs for handling app lifecycle events and errors.
 |-----|-------------|-----|-----|
 | [my.onAccelerometerChange](/jsapi/device/accelerometer/my.onAccelerometerChange) | Listen for accelerometer changes | ✅  | ✅  |
 | [my.offAccelerometerChange](/jsapi/device/accelerometer/my.offAccelerometerChange) | Stop listening for accelerometer | ✅  | ✅  |
+| [my.startAccelerometer](/jsapi/device/accelerometer/my.startAccelerometer) | Start the accelerometer | ✅  | — |
+| [my.stopAccelerometer](/jsapi/device/accelerometer/my.stopAccelerometer) | Stop the accelerometer | ✅  | — |
 | [my.onCompassChange](/jsapi/device/compass/my.onCompassChange) | Listen for compass changes | ✅  | ✅  |
 | [my.offCompassChange](/jsapi/device/compass/my.offCompassChange) | Stop listening for compass | ✅  | ✅  |
+| [my.startCompass](/jsapi/device/compass/my.startCompass) | Start the compass | ✅  | — |
+| [my.stopCompass](/jsapi/device/compass/my.stopCompass) | Stop the compass | ✅  | — |
+| [my.onGyroscopeChange](/jsapi/device/gyroscope/my.onGyroscopeChange) | Listen for gyroscope data | ✅  | — |
+| [my.offGyroscopeChange](/jsapi/device/gyroscope/my.offGyroscopeChange) | Stop listening for gyroscope data | ✅  | — |
+| [my.startGyroscope](/jsapi/device/gyroscope/my.startGyroscope) | Start the gyroscope | ✅  | — |
+| [my.stopGyroscope](/jsapi/device/gyroscope/my.stopGyroscope) | Stop the gyroscope | ✅  | — |
+| [my.onDeviceMotionChange](/jsapi/device/device-motion/my.onDeviceMotionChange) | Listen for device orientation changes | ✅  | — |
+| [my.offDeviceMotionChange](/jsapi/device/device-motion/my.offDeviceMotionChange) | Stop listening for device orientation changes | ✅  | — |
+| [my.startDeviceMotionListening](/jsapi/device/device-motion/my.startDeviceMotionListening) | Start device orientation listening | ✅  | — |
+| [my.stopDeviceMotionListening](/jsapi/device/device-motion/my.stopDeviceMotionListening) | Stop device orientation listening | ✅  | — |
 | [my.watchShake](/jsapi/device/watch-shake/my.watchShake) | Watch for device shake | ✅  | ✅  |
 
 ### Phone & Screen
@@ -218,6 +242,7 @@ APIs for handling app lifecycle events and errors.
 | [my.setScreenOrientation](/jsapi/device/screen-orientation/my.setScreenOrientation) | Set screen orientation | ✅  | ✅  |
 | [my.onUserCaptureScreen](/jsapi/device/capture-screen/my.onUserCaptureScreen) | Listen for screenshots | ✅  | ❌ |
 | [my.offUserCaptureScreen](/jsapi/device/capture-screen/my.offUserCaptureScreen) | Stop listening for screenshots | ✅  | ❌ |
+| [allowSystemSnapshot](/jsapi/device/capture-screen/allowSystemSnapshot) | Allow or forbid screenshots (via `my.call`) | ✅  | — |
 
 ### Settings & Permissions
 
@@ -305,5 +330,6 @@ APIs for handling app lifecycle events and errors.
 | [my.getOpenUserInfo](/jsapi/open-capabilities/my.getOpenUserInfo) | Get user information | ✅  | ❌ |
 | [my.tradePay](/jsapi/open-capabilities/my.tradePay) | Trigger payment | ✅  | ✅  |
 | [my.signContract](/jsapi/open-capabilities/my.signContract) | Sign contract | ✅  | ❌ |
+| [my.isUserLogin](/jsapi/open-capabilities/my.isUserLogin) | Check whether the user is logged in | ✅  | — |
 | [my.navigateToMiniProgram](/jsapi/open-capabilities/my.navigateToMiniProgram) | Navigate to another Mini Program | ✅  | ✅  |
 | [my.navigateBackMiniProgram](/jsapi/open-capabilities/my.navigateBackMiniProgram) | Navigate back to previous Mini Program | ✅  | ✅  |

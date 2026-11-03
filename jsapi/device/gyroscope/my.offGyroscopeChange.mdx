@@ -1,0 +1,33 @@
+---
+title: my.offGyroscopeChange
+description: Remove gyroscope data listeners.
+---
+
+Use this API to remove listeners registered with `my.onGyroscopeChange`.
+
+## Parameters
+
+| Type | Required | Description |
+|------|----------|-------------|
+| Function listener | No | The listener passed to `my.onGyroscopeChange`. If omitted, all listeners are removed |
+
+## Code Example
+
+```javascript
+// Remove a specific listener
+my.offGyroscopeChange(this.onGyro);
+
+// Remove all listeners
+my.offGyroscopeChange();
+```
+
+## Related APIs
+
+<CardGroup cols={2}>
+  <Card title="my.onGyroscopeChange" icon="rotate" href="/jsapi/device/gyroscope/my.onGyroscopeChange">
+    Listen for gyroscope data
+  </Card>
+  <Card title="my.stopGyroscope" icon="circle-stop" href="/jsapi/device/gyroscope/my.stopGyroscope">
+    Stop the gyroscope
+  </Card>
+</CardGroup>
