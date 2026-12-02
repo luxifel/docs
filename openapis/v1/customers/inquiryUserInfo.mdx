@@ -34,22 +34,60 @@ Queries user information with an access token. The information returned is defin
 </ResponseField>
 
 <ResponseField name="userInfo" type="object">
-  User information. Returned when `result.resultStatus` is `S`. The data returned depends on the granted scopes and is subject to the laws and regulations of the country or region where the super app is released. The `extendInfo` of `userInfo` carries the user identifiers `appUserId` (assigned by the super app) and `acqUserId` (assigned by the acquiring merchant service).
+  User information. Returned when `result.resultStatus` is `S`. The fields returned depend on the granted scopes and on the data available for the user, and are subject to the laws and regulations of the country or region where the super app is released. The user is identified by `userInfo.userId`.
 
   <Expandable title="userInfo fields">
     | Field | Type | Description |
     |-------|------|-------------|
     | userId | String | Unique user identifier |
-    | loginIdInfos | Array | Login identity information list |
-    | status | String | Account status |
     | nickName | String | User display name |
-    | userName | UserName | Full name structure (firstName, lastName) |
-    | avatar | String | Avatar image URL |
-    | gender | String | Gender |
-    | birthday | String | Date of birth |
-    | nationality | String | User nationality |
-    | contactInfos | Array | Contact information list |
-    | extendInfo | String | Extended user information |
+    | userName | UserName | User's name: `firstName`, `lastName`, `fullName` |
+    | codiceFiscale | String | Italian tax code (*codice fiscale*) of the user. May be empty |
+    | birthDate | String | Date of birth, format `YYYY-MM-DD` (e.g. `1990-01-15`) |
+    | nationality | String | User nationality (e.g. `ITA`) |
+    | mobilePhone | String | Mobile phone number, format `<countryCode>-<number>` (e.g. `39-0000000000`) |
+    | contactInfos | Array&lt;ContactInfo&gt; | Contact information list |
+    | shippingAddress | Address | User's shipping address |
+    | residentAddress | Address | User's residential address. Its `extendInfo` may carry the coordinates `lat` and `lng` |
+    | loginIdInfos | Array&lt;LoginIdInfo&gt; | Login identity information list |
+
+    **UserName**
+
+    | Field | Type | Description |
+    |-------|------|-------------|
+    | firstName | String | First name. Max length: 32 characters |
+    | lastName | String | Last name. Max length: 32 characters |
+    | fullName | String | Full name |
+
+    **ContactInfo**
+
+    | Field | Type | Description |
+    |-------|------|-------------|
+    | contactType | String | Contact type (e.g. `EMAIL`) |
+    | contactNo | String | Contact value (e.g. the email address) |
+
+    **Address**
+
+    | Field | Type | Description |
+    |-------|------|-------------|
+    | address1 | String | Street and number |
+    | address3 | String | Additional address details as a JSON string (e.g. `{"apartmentNumber":"1"}`) |
+    | city | String | City |
+    | province | String | Province |
+    | zipcode | String | Postal code |
+    | country | String | Country |
+    | verified | String | Whether the address has been verified (`"true"` / `"false"`) |
+    | defaultAddress | String | Whether this is the user's default address (`"true"` / `"false"`) |
+    | extendInfo | Object | Extended information. In `residentAddress`, contains `lat` and `lng` |
+
+    **LoginIdInfo**
+
+    | Field | Type | Description |
+    |-------|------|-------------|
+    | loginIdType | String | Login ID type (e.g. `MOBILE_PHONE`) |
+    | loginId | String | Login ID (e.g. the mobile number) |
+    | hashLoginId | String | Hash of the login ID |
+    | maskLoginId | String | Masked login ID (e.g. `39-0****0000`) |
   </Expandable>
 </ResponseField>
 
@@ -97,36 +135,59 @@ The merchant server calls this API with the access token; Rebell returns the use
 {
   "result": {
     "resultCode": "SUCCESS",
-    "resultStatus": "S",
-    "resultMessage": "success"
+    "resultMessage": "Success",
+    "resultStatus": "S"
   },
   "userInfo": {
-    "userId": "1000001119398804xxxx",
-    "loginIdInfos": [
-      {
-        "loginId": "1116874199xxxx",
-        "loginIdType": "MOBILE_PHONE",
-        "extendInfo": "{}"
-      }
-    ],
-    "status": "ACTIVE",
-    "nickName": "Jack",
+    "nickName": "ALEX",
     "userName": {
-      "firstName": "Jack",
-      "lastName": "Sparrow"
+      "firstName": "Alex",
+      "lastName": "Smith",
+      "fullName": "Alex Smith"
     },
-    "avatar": "https://example.com/avatar.htm?avatarId=FBF16F91-28FB-47EC-B9BE-27B285C23CD3xxxx",
-    "gender": "MALE",
-    "birthday": "2020-07-25",
-    "nationality": "IT",
+    "codiceFiscale": "",
+    "birthDate": "1990-01-15",
+    "userId": "100000000000000000001",
+    "nationality": "ITA",
+    "mobilePhone": "39-0000000000",
     "contactInfos": [
       {
-        "contactNo": "1116874199xxxx",
-        "contactType": "MOBILE_PHONE",
-        "extendInfo": "{}"
+        "contactType": "EMAIL",
+        "contactNo": "alex@example.com"
       }
     ],
-    "extendInfo": "{}"
+    "shippingAddress": {
+      "zipcode": "00100",
+      "country": "Italy",
+      "address3": "{\"apartmentNumber\":\"1\"}",
+      "province": "Roma",
+      "city": "Rome",
+      "address1": "Example Street 1",
+      "verified": "false",
+      "defaultAddress": "false"
+    },
+    "residentAddress": {
+      "zipcode": "00100",
+      "country": "Italy",
+      "address3": "{\"apartmentNumber\":\"1\"}",
+      "province": "Roma",
+      "city": "Rome",
+      "address1": "Example Street 1",
+      "verified": "false",
+      "defaultAddress": "false",
+      "extendInfo": {
+        "lat": "41.9028",
+        "lng": "12.4964"
+      }
+    },
+    "loginIdInfos": [
+      {
+        "loginIdType": "MOBILE_PHONE",
+        "hashLoginId": "0000000000000000000000000000000000000000000000000000000000000000",
+        "loginId": "39-0000000000",
+        "maskLoginId": "39-0****0000"
+      }
+    ]
   }
 }
 ```
