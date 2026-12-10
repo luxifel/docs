@@ -228,6 +228,7 @@ app.post('/orders/:orderId/pay', async (req, res) => {
     },
     order: {
       orderDescription: order.description,
+      buyer: { referenceBuyerId: session.rebellUserId }, // required: the Rebell user ID
       env: { terminalType: 'APP', osType: order.osType } // 'IOS' or 'ANDROID'
     },
     paymentNotifyUrl: process.env.WEBHOOK_URL,

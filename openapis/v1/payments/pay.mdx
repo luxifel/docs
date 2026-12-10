@@ -59,11 +59,22 @@ In the **cashier payment** scenario the merchant calls this API to create the or
 </ParamField>
 
 <ParamField body="order" type="object">
-  Order details including merchant, buyer, and environment information. See [Order](/openapis/v1/data-dictionary#order). Order information is used only for the user's payment result page, transaction history and regulatory reporting; the amount in `order` is **not** used for fund operations.
+  Order details such as merchant, buyer and environment information. Order information is used only for the user's payment result page, transaction history and regulatory reporting; the amount in `order` is **not** used for fund operations.
 
-  For Mini Program and in-app payment flows, `order.env` is required and must include:
-  - `terminalType`: `APP`
-  - `osType`: `IOS` or `ANDROID`
+  In this API, `order` has the following fields:
+
+  | Field | Type | Required | Description |
+  |-------|------|----------|-------------|
+  | `orderDescription` | string | Yes | Description of the order, used to display the user's consumption records. Max length: 256 characters. |
+  | `orderCreateTime` | string | No | Order creation time from the merchant, in ISO 8601 format. Max length: 32 characters. |
+  | `merchant` | object | No | Merchant information. See [Merchant](/openapis/v1/data-dictionary#merchant). |
+  | `buyer` | object | Yes | Buyer information. Set `buyer.referenceBuyerId` to the Rebell user ID of the paying user (`userInfo.userId` returned by [inquiryUserInfo](/openapis/v1/customers/inquiryUserInfo)). See [Buyer](/openapis/v1/data-dictionary#buyer). |
+  | `env` | object | No | Order environment information, such as device information. See [Env](/openapis/v1/data-dictionary#env). |
+  | `extendInfo` | string | No | Extended information for special use cases. Max length: 2048 characters. |
+
+  <Warning>
+    `buyer` is required inside `order`. If `order` is sent without `buyer`, the request fails with the message `the buyer can not null when the order is not supported pre-created`.
+  </Warning>
 </ParamField>
 
 <ParamField body="agreedAmount" type="object">
@@ -79,22 +90,30 @@ In the **cashier payment** scenario the merchant calls this API to create the or
 </ParamField>
 
 <ParamField body="extendInfo" type="string">
-  JSON-formatted extension data.
+  Optional JSON-encoded string in the root request body.
 
   **Max length**: 2048 characters
 
-  | Sub-field | Required | Description |
-  |-----------|----------|-------------|
-  | `channelSource` | Required for Mini Program flows | Payment channel origin: `MERCHANT_MP` (Mini Program), `MERCHANT_APP` (native app), `MOBILE_H5` (mobile H5), `WEBSIT_H5` (website), `INSTORE` (in store). |
+  | Key | Required | Description |
+  |-----|----------|-------------|
+  | `channelSource` | — | Payment channel origin: `MERCHANT_MP` (Mini Program), `MERCHANT_APP` (native app), `MOBILE_H5` (mobile H5), `WEBSIT_H5` (website), `INSTORE` (in store). |
+  | `miniAppId` | Optional | Associated Mini App ID. |
+  | `miniAppNameEN` | Optional | English Mini App display name. |
+  | `miniAppNameIT` | Optional | Italian Mini App display name. |
+  | `miniAppLogo` | Optional | Mini App logo URL. |
+  | `couponId` | Optional | ID of the Rebell coupon to select by default at checkout. |
   | `supportMultiConfirm` | Required for auth capture (`productCode` `51051000101000000012`) | Set to `true`. |
-  | `miniAppId` | Optional | Mini Program app identifier. |
-  | `miniAppName` | Optional | Mini Program name. |
-  | `miniAppLogo` | Optional | Mini Program logo. |
   | `businessModule` | Optional | Business identifier, e.g. `LastMinute`. |
-  | `captureValidStartTime` | Optional | Auth capture: timestamp (ms) from which the capture can be started, e.g. `1776758376000`. |
-  | `captureValidEndTime` | Optional | Auth capture: timestamp (ms) until which the capture can be performed, e.g. `1776758376000`. |
+  | `captureValidStartTime` | Optional | Auth capture: timestamp (ms) at which manual capture can start, e.g. `1776758376000`. |
+  | `captureValidEndTime` | Optional | Auth capture: timestamp (ms) at which manual capture ends, e.g. `1776758376000`. |
 
-  Example: `"{\"channelSource\":\"MERCHANT_MP\",\"miniAppId\":\"12312312312\"}"`
+  The `miniAppId`, `miniAppNameEN`, `miniAppNameIT`, `miniAppLogo` and `couponId` keys are strings, and each can be omitted independently. Merchant identity is supplied by the existing merchant fields.
+
+  Example:
+
+  ```json
+  "extendInfo": "{\"channelSource\":\"MERCHANT_MP\",\"miniAppId\":\"EXAMPLE_MINI_APP\",\"miniAppNameEN\":\"Example Shop\",\"miniAppNameIT\":\"Negozio Esempio\",\"miniAppLogo\":\"https://example.com/mini-app.png\",\"couponId\":\"EXAMPLE_COUPON_ID\"}"
+  ```
 </ParamField>
 
 ## Response Parameters
@@ -118,12 +137,11 @@ In the **cashier payment** scenario the merchant calls this API to create the or
 </ResponseField>
 
 <ResponseField name="redirectActionForm" type="object">
-  Redirect instruction returned when the payment requires an H5 cashier step (e.g. direct pay and auth-capture flows with `MOBILE_H5` channel source).
+  Redirect instruction. In the cashier payment scenario (`resultStatus` = `A`), it contains the cashier page URL to which the user is redirected. See [RedirectActionForm](/openapis/v1/data-dictionary#redirectactionform).
 
   | Sub-field | Type | Description |
   |-----------|------|-------------|
-  | `method` | string | HTTP method for the redirect (usually `GET`) |
-  | `redirectUrl` | string | H5 cashier page URL. Include a `sign` query parameter signed by Rebell. |
+  | `redirectUrl` | string | Cashier page URL. It includes a `sign` query parameter signed by Rebell. |
 
   <Warning>
     **Double-encode the `sign` parameter before rendering `redirectUrl` as a QR code.**
@@ -157,10 +175,12 @@ In the **cashier payment** scenario the merchant calls this API to create the or
 |--------------|--------------------|
 | `S` | `SUCCESS`: the transaction succeeded and can be marked as successful. In the **auth capture** scenario, `S` only means the authorization succeeded: the funds move when the capture completes. |
 | `A` | `ACCEPT`: the transaction was accepted. Continue according to `redirectActionForm`, e.g. open the cashier page with `my.tradePay`. |
-| `U` | Unknown (e.g. `UNKNOWN_EXCEPTION`, `PAYMENT_IN_PROCESS`). Query the result with [inquiryPayment](/openapis/v1/payments/inquiryPayment) or wait for the [payment notification](/openapis/v1/payments/notifyPayment). Do **not** mark a `U` payment as failed or successful, and do **not** refund the user offline (this may cause fund loss). |
+| `U` | Unknown exception on the wallet side (e.g. `UNKNOWN_EXCEPTION`, `PAYMENT_IN_PROCESS`). Query the result with [inquiryPayment](/openapis/v1/payments/inquiryPayment) or wait for the [payment notification](/openapis/v1/payments/notifyPayment). Do **not** mark a `U` payment as failed or successful, and do **not** refund the user offline (this may cause fund loss). |
 | `F` | The transaction failed. Retrying with the same request will normally not succeed. |
 
 ## Result Codes
+
+Error codes fall into two categories: [common error codes](/openapis/error-codes), which apply to all Mini Program OpenAPIs, and the API-specific codes listed below.
 
 | resultStatus | resultCode | Description |
 |-------------|-----------|-------------|
@@ -224,7 +244,7 @@ A user buys a 100 EUR item in a Mini Program:
   },
   "paymentRedirectUrl": "https://www.merchant.com/redirectxxx",
   "paymentNotifyUrl": "https://www.merchant.com/paymentNotifyxxx",
-  "extendInfo": "{\"channelSource\":\"MERCHANT_MP\"}"
+  "extendInfo": "{\"channelSource\":\"MERCHANT_MP\",\"miniAppId\":\"EXAMPLE_MINI_APP\",\"miniAppNameEN\":\"Example Shop\",\"miniAppNameIT\":\"Negozio Esempio\",\"miniAppLogo\":\"https://example.com/mini-app.png\",\"couponId\":\"EXAMPLE_COUPON_ID\"}"
 }
 ```
 
@@ -239,7 +259,6 @@ A user buys a 100 EUR item in a Mini Program:
   },
   "paymentId": "4374784884773748478499xxxx",
   "redirectActionForm": {
-    "method": "GET",
     "redirectUrl": "https://<rebell-cashier-host>/cashier?orderId=xxxxxxx"
   }
 }

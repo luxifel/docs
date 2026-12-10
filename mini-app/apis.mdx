@@ -286,6 +286,7 @@ Additional features can be managed for each Mini Program in the workspace of the
       paymentAmount: { value: '1000', currency: 'EUR' },
       order: {
         orderDescription: 'Product purchase',
+        buyer: { referenceBuyerId: userId }, // required: the Rebell user ID
         env: { terminalType: 'APP', osType: 'IOS' }
       },
       paymentNotifyUrl: 'https://merchant.com/webhooks/payment',

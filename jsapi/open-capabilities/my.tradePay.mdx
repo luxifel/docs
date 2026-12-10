@@ -13,20 +13,32 @@ The `paymentUrl` is created by your backend:
 
 | Property | Type | Required | Description |
 |----------|------|----------|-------------|
-| paymentUrl | String | Yes | URL of the payment (cashier) page, as returned by the backend |
-| success | Function | No | Callback with payment result |
-| fail | Function | No | Callback on failure |
-| complete | Function | No | Callback that always executes |
+| tradeNO | String | No | The trade number. Max length: 64 characters. |
+| orderStr | String | No | A string of complete payment parameters, recommended to be obtained from the server. |
+| paymentUrl | String | No | URL of the payment (cashier) page, as returned by the backend. |
+| success | Function | No | Callback function upon call success. |
+| fail | Function | No | Callback function upon call failure. |
+| complete | Function | No | Callback function upon call completion (executed on either success or failure). |
 
 <Note>
-The generic Mini Program `my.tradePay` API also accepts `tradeNO` (max 64 characters) or `orderStr` as alternative ways to start a payment, depending on the host app's payment service. Rebell payment OpenAPIs return a cashier URL, so Rebell Mini Programs use `paymentUrl`. Pass only one of these parameters.
+`tradeNO`, `orderStr` and `paymentUrl` are different ways to start the payment transaction: pass exactly one of them, according to the payment service provided by the host app. Rebell payment OpenAPIs return a cashier URL, so Rebell Mini Programs use `paymentUrl`.
 </Note>
 
 ## Success Callback
 
-| Property | Type | Description |
-|----------|------|-------------|
-| resultCode | String | Payment result code |
+The success callback receives an object with the following property:
+
+| Property | Type | Required | Description |
+|----------|------|----------|-------------|
+| resultCode | String | Yes | The result code of the payment process. See [Result Codes](#result-codes). |
+
+Example:
+
+```json
+{
+  "resultCode": "9000"
+}
+```
 
 ## Result Codes
 

@@ -24,5 +24,5 @@ All API responses include a `result` object with a `resultStatus` field:
 | `PARAM_ILLEGAL` | F | Illegal parameters — e.g. non-numeric input, invalid date | Validate all request fields |
 | `INVALID_API` | F | The called API is invalid or not active | Verify the API name is correct |
 | `ACCESS_DENIED` | F | Access is denied | Check the `resultMessage` in the specific API for details |
-| `REQUEST_TRAFFIC_EXCEED_LIMIT` | U | The request traffic exceeds the limit | Reduce call frequency or request a higher limit |
+| `REQUEST_TRAFFIC_EXCEED_LIMIT` | F | The request traffic exceeds the limit | Reduce call frequency or request a higher limit |
 | `UNKNOWN_EXCEPTION` | U | The API call failed due to unknown reasons | Retry the request |
