@@ -44,6 +44,7 @@ Queries user information with an access token. The information returned is defin
     | userName | UserName | User's name: `firstName`, `lastName`, `fullName` |
     | codiceFiscale | String | Italian tax code (*codice fiscale*) of the user. May be empty |
     | birthDate | String | Date of birth, format `YYYY-MM-DD` (e.g. `1990-01-15`) |
+    | gender | String | Gender: `MALE` or `FEMALE`. Optional. Max length: 32 characters |
     | nationality | String | User nationality (e.g. `ITA`) |
     | mobilePhone | String | Mobile phone number, format `<countryCode>-<number>` (e.g. `39-0000000000`) |
     | contactInfos | Array&lt;ContactInfo&gt; | Contact information list |
@@ -147,6 +148,7 @@ The merchant server calls this API with the access token; Rebell returns the use
     },
     "codiceFiscale": "",
     "birthDate": "1990-01-15",
+    "gender": "MALE",
     "userId": "100000000000000000001",
     "nationality": "ITA",
     "mobilePhone": "39-0000000000",
